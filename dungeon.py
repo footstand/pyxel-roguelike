@@ -1,5 +1,6 @@
 """ダンジョン生成と階段."""
 import random
+from collections import deque
 
 WALL = 0
 FLOOR = 1
@@ -43,6 +44,7 @@ class Dungeon:
             self._generate(max_rooms, min_size, max_size)
             if len(self.rooms) >= 2:
                 break
+        self.goal_room = self._farthest_room()  # 階段かボスを置く部屋
         self.explored = set()  # 一度でも見たマス (地形を記憶として表示する)
         self.stairs = None
         if has_stairs:  # 最深階には階段を置かない
@@ -90,9 +92,25 @@ class Dungeon:
         for y in range(min(y1, y2), max(y1, y2) + 1):
             self.tiles[y][x] = FLOOR
 
+    def _farthest_room(self):
+        """開始部屋 (rooms[0]) の中心から歩いて最も遠い部屋を返す.
+
+        通路が交わって近道ができることがあるので、直線距離ではなく歩数で比べる。
+        """
+        start = self.rooms[0].center()
+        steps = {start: 0}
+        queue = deque([start])
+        while queue:
+            x, y = queue.popleft()
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if self.is_walkable(nx, ny) and (nx, ny) not in steps:
+                    steps[(nx, ny)] = steps[(x, y)] + 1
+                    queue.append((nx, ny))
+        return max(self.rooms[1:], key=lambda room: steps[room.center()])
+
     def _place_stairs(self):
-        """開始部屋 (rooms[0]) から最も遠い、最後の部屋に階段を置く."""
-        x, y = self.rooms[-1].random_point()
+        """開始部屋から最も遠い部屋に階段を置く."""
+        x, y = self.goal_room.random_point()
         self.tiles[y][x] = STAIRS
         self.stairs = (x, y)
 

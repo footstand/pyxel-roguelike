@@ -94,7 +94,7 @@ class Game:
         self.player.x, self.player.y = self.dungeon.rooms[0].center()
         self.enemies = []
         if is_last:  # 階段のかわりに、開始部屋から最も遠い部屋にボスを置く
-            self.enemies.append(spawn_boss(*self.dungeon.rooms[-1].center()))
+            self.enemies.append(spawn_boss(*self.dungeon.goal_room.center()))
         for room in self.dungeon.rooms[1:]:
             for _ in range(random.randint(0, 1 + self.floor // 2)):
                 x, y = room.random_point()
