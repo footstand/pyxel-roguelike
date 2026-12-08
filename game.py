@@ -4,7 +4,8 @@ import random
 from config import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, LOG_LINES, MAP_H, MAP_W
 from dungeon import Dungeon
 from entities import Player, attack, is_occupied, spawn_boss, spawn_enemy
-from items import combine, drop_item, random_item, use_item
+from crafting import combine
+from items import drop_item, random_item, use_item
 
 
 class Game:

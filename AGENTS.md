@@ -12,7 +12,8 @@
 - `text.py`: フォントと文字描画
 - `dungeon.py`: ダンジョン生成と階段
 - `entities.py`: プレイヤー・敵・戦闘
-- `items.py`: アイテム・インベントリ・合成
+- `items.py`: アイテム・インベントリ
+- `crafting.py`: 合成
 
 ## 描画・実行
 - 外部画像ファイルは使わず、`pyxel.rect` や `pyxel.text` で描画する。

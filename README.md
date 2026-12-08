@@ -140,7 +140,8 @@ python main.py
 | `text.py` | フォントの読み込み、文字の描画と折り返し |
 | `dungeon.py` | ダンジョン生成、階段、視界の計算 |
 | `entities.py` | プレイヤー・敵・戦闘 |
-| `items.py` | アイテム・インベントリ・合成 |
+| `items.py` | アイテム・インベントリ |
+| `crafting.py` | 合成（装備の強化、レシピ） |
 | `AGENTS.md` | 開発ルール（AI コーディングエージェント向け） |
 | `CLAUDE.md` | Claude Code に `AGENTS.md` を読み込ませるためのファイル |
 
