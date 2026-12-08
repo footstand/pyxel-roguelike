@@ -37,6 +37,7 @@ MOVE_KEYS = {
 }
 ITEMS_PER_FLOOR = (2, 4)  # 1フロアに置くアイテム数の範囲
 LAST_FLOOR = 10  # ボスがいる最深階
+FOV_RADIUS = 6  # プレイヤーの視界の半径 (マス)
 
 
 class Game:
@@ -81,6 +82,11 @@ class Game:
                 item = random_item(self.floor)
                 item.x, item.y = x, y
                 self.floor_items.append(item)
+        self.update_fov()
+
+    def update_fov(self):
+        p = self.player
+        self.visible = self.dungeon.compute_fov(p.x, p.y, FOV_RADIUS)
 
     def can_place_item(self, x, y):
         """階段の上と、すでにアイテムがある場所には置かない."""
@@ -131,6 +137,7 @@ class Game:
         # ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する
         if acted:
             self.enemy_turn()
+            self.update_fov()
 
     def handle_player_input(self):
         """入力を処理し、ターンを消費する行動をしたら True を返す."""
@@ -285,24 +292,33 @@ class Game:
             self.draw_victory()
 
     def draw_map(self):
+        """見えているマスは明るく、以前に見たマスは暗く描く。未探索のマスは描かない."""
         for y, row in enumerate(self.dungeon.tiles):
             for x, tile in enumerate(row):
+                if (x, y) in self.visible:
+                    wall, floor, stairs, stairs_char = 5, 13, 4, 7
+                elif (x, y) in self.dungeon.explored:
+                    wall, floor, stairs, stairs_char = 1, 1, 1, 4
+                else:
+                    continue
                 px, py = x * TILE, y * TILE
                 if tile == WALL:
-                    pyxel.rect(px, py, TILE, TILE, 1)
+                    pyxel.rect(px, py, TILE, TILE, wall)
                 elif tile == STAIRS:
-                    pyxel.rect(px, py, TILE, TILE, 4)
-                    self.draw_glyph(x, y, ">", 7)
+                    pyxel.rect(px, py, TILE, TILE, stairs)
+                    self.draw_glyph(x, y, ">", stairs_char)
                 else:
-                    pyxel.pset(px + TILE // 2, py + TILE // 2, 5)
+                    pyxel.pset(px + TILE // 2, py + TILE // 2, floor)
 
     def draw_items(self):
         for item in self.floor_items:
-            self.draw_glyph(item.x, item.y, item.char, item.color, clear=True)
+            if (item.x, item.y) in self.visible:
+                self.draw_glyph(item.x, item.y, item.char, item.color, clear=True)
 
     def draw_entities(self):
         for entity in self.enemies + [self.player]:
-            self.draw_glyph(entity.x, entity.y, entity.char, entity.color, clear=True)
+            if (entity.x, entity.y) in self.visible:
+                self.draw_glyph(entity.x, entity.y, entity.char, entity.color, clear=True)
 
     def draw_glyph(self, tx, ty, char, color, clear=False):
         """マップのマス (tx, ty) の中央に1文字描く。clear なら先にマスを黒く塗る."""

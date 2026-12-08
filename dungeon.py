@@ -43,6 +43,7 @@ class Dungeon:
             self._generate(max_rooms, min_size, max_size)
             if len(self.rooms) >= 2:
                 break
+        self.explored = set()  # 一度でも見たマス (地形を記憶として表示する)
         self.stairs = None
         if has_stairs:  # 最深階には階段を置かない
             self._place_stairs()
@@ -101,3 +102,40 @@ class Dungeon:
 
     def is_walkable(self, x, y):
         return self.in_bounds(x, y) and self.tiles[y][x] != WALL
+
+    # --- 視界 ---
+    def compute_fov(self, cx, cy, radius):
+        """(cx, cy) から radius マス以内で、壁にさえぎられずに見えるマスの集合を返す.
+
+        見えたマスは explored にも加える。壁そのものは見えるが、その先は見えない。
+        """
+        visible = set()
+        for y in range(cy - radius, cy + radius + 1):
+            for x in range(cx - radius, cx + radius + 1):
+                if not self.in_bounds(x, y):
+                    continue
+                if (x - cx) ** 2 + (y - cy) ** 2 > radius * radius + radius:
+                    continue  # 円形の範囲の外
+                if self._has_line_of_sight(cx, cy, x, y):
+                    visible.add((x, y))
+        self.explored |= visible
+        return visible
+
+    def _has_line_of_sight(self, x1, y1, x2, y2):
+        """2点を結ぶ直線 (ブレゼンハム) の途中に壁がなければ True."""
+        dx, dy = abs(x2 - x1), -abs(y2 - y1)
+        sx = 1 if x1 < x2 else -1
+        sy = 1 if y1 < y2 else -1
+        err = dx + dy
+        x, y = x1, y1
+        while (x, y) != (x2, y2):
+            if (x, y) != (x1, y1) and self.tiles[y][x] == WALL:
+                return False
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                x += sx
+            if e2 <= dx:
+                err += dx
+                y += sy
+        return True
