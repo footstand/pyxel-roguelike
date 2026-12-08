@@ -1,11 +1,11 @@
 """ダンジョンの世界の状態と、行動・ターンの進め方 (画面の状態・入力・描画は持たない)."""
 import random
 
+import crafting
 from config import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, LOG_LINES, MAP_H, MAP_W
 from dungeon import Dungeon
 from entities import Player, attack, is_occupied, spawn_boss, spawn_enemy
-from crafting import combine
-from items import drop_item, random_item, use_item
+from items import random_item, remove_item, use_item
 
 
 class Game:
@@ -151,13 +151,13 @@ class Game:
         if not self.can_place_item(p.x, p.y):
             self.log("You can't drop it here.")
             return False
-        drop_item(p, item)
+        remove_item(p, item)
         item.x, item.y = p.x, p.y
         self.floor_items.append(item)
         self.log(f"You drop the {item.name}.")
         return True
 
     def combine(self, first, second):
-        message, combined = combine(self.player, first, second)
+        message, combined = crafting.combine(self.player, first, second)
         self.log(message)
         return combined

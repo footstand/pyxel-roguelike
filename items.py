@@ -143,8 +143,8 @@ def _toggle_equip(player, item):
     return f"You equip the {item.name}."
 
 
-def drop_item(player, item):
-    """インベントリから取り出す。装備中なら外す."""
+def remove_item(player, item):
+    """インベントリから取り除く。装備中なら外す (床には置かない)."""
     if player.weapon is item:
         player.weapon = None
     if player.armor is item:

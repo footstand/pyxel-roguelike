@@ -1,5 +1,5 @@
 """合成: 装備の強化とレシピ."""
-from items import ARMOR, ATK_UP, DEF_UP, WEAPON, drop_item, make_item
+from items import ARMOR, ATK_UP, DEF_UP, WEAPON, make_item, remove_item
 
 # 合成レシピ: 材料2つ (名前のアルファベット順) -> できるアイテム
 RECIPES = {
@@ -31,13 +31,13 @@ def combine(player, first, second):
         slot = "weapon" if first.kind == WEAPON else "armor"
         if getattr(player, slot) is second:
             setattr(player, slot, first)
-        drop_item(player, second)
+        remove_item(player, second)
         return f"You forge the {first.name}! (+{gain})", True
 
     for equipment, herb in ((first, second), (second, first)):
         if equipment.is_equipment and UPGRADE_HERBS[equipment.kind] == herb.kind:
             _upgrade(equipment, herb.value)
-            drop_item(player, herb)
+            remove_item(player, herb)
             return f"You forge the {equipment.name}! (+{herb.value})", True
 
     key = tuple(sorted((first.base_name, second.base_name)))
@@ -46,8 +46,8 @@ def combine(player, first, second):
         return f"The {first.name} and {second.name} don't mix.", False
     items = player.inventory.items
     index = items.index(first)
-    drop_item(player, first)
-    drop_item(player, second)
+    remove_item(player, first)
+    remove_item(player, second)
     result = make_item(result_name)
     items.insert(min(index, len(items)), result)  # 1つめの材料があった位置に入れる
     return f"You make a {result.name}!", True
