@@ -5,7 +5,7 @@ import random
 import pyxel
 
 from dungeon import STAIRS, WALL, Dungeon
-from entities import Player, attack, is_occupied, spawn_enemy
+from entities import Player, attack, exp_for_level, is_occupied, spawn_enemy
 from items import combine, drop_item, is_equipped, random_item, use_item
 
 SCREEN_W = 384
@@ -229,8 +229,9 @@ class Game:
             self.log(attack(p, target))
             if not target.is_alive:
                 self.enemies.remove(target)
-                p.exp += target.exp
                 self.log(f"The {target.name} is defeated. +{target.exp} EXP")
+                for level in p.gain_exp(target.exp):
+                    self.log(f"Level up! You are now level {level}.")
             return True
         if self.dungeon.is_walkable(nx, ny):
             p.x, p.y = nx, ny
@@ -322,7 +323,13 @@ class Game:
 
         x = self.ui_text(x, y, f"ATK {p.atk}", 7) + 12
         x = self.ui_text(x, y, f"DEF {p.defense}", 7) + 12
-        self.ui_text(x, y, f"EXP {p.exp}", 7)
+        x = self.ui_text(x, y, f"LV {p.level}", 7) + 6
+
+        # EXP バー: 今のレベルから次のレベルまでの進み具合
+        prev = exp_for_level(p.level)
+        exp_w = 40
+        pyxel.rect(x, y + 4, exp_w, 6, 1)
+        pyxel.rect(x, y + 4, exp_w * (p.exp - prev) // (p.next_exp - prev), 6, 10)
 
         for i, message in enumerate(self.messages):
             color = 7 if i == len(self.messages) - 1 else 13

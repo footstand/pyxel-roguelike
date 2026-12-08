@@ -5,6 +5,16 @@ from items import Inventory
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
+# レベルアップで上がる能力値
+LEVEL_UP_HP = 5
+LEVEL_UP_ATK = 1
+
+
+def exp_for_level(level):
+    """そのレベルになるのに必要な経験値の合計。Lv2=10, Lv3=25, Lv4=45, ..."""
+    n = level - 1
+    return 10 * n + 5 * n * (n - 1) // 2
+
 
 class Entity:
     def __init__(self, x, y, name, char, color, hp, atk, defense):
@@ -38,9 +48,26 @@ class Player(Entity):
     def __init__(self, x=0, y=0):
         super().__init__(x, y, "You", "@", 10, hp=30, atk=5, defense=1)
         self.exp = 0
+        self.level = 1
+        self.next_exp = exp_for_level(2)  # 次のレベルに必要な経験値の合計
         self.inventory = Inventory()
         self.weapon = None
         self.armor = None
+
+    def gain_exp(self, amount):
+        """経験値を足す。レベルが上がったら上がった後のレベルのリストを返す."""
+        self.exp += amount
+        gained = []
+        while self.exp >= self.next_exp:
+            self.level += 1
+            self.max_hp += LEVEL_UP_HP
+            self.hp += LEVEL_UP_HP
+            self.base_atk += LEVEL_UP_ATK
+            if self.level % 3 == 0:  # 3レベルごとに防御も上がる
+                self.base_defense += 1
+            self.next_exp = exp_for_level(self.level + 1)
+            gained.append(self.level)
+        return gained
 
     # 装備中の武器・防具のぶんを足した値
     @property
