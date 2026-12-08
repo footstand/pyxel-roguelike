@@ -139,7 +139,7 @@ def spawn_enemy(x, y, floor):
 
 
 # 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
-BOSS_TYPE = ("Dragon", "D", 14, 60, 11, 3, 0, 10)
+BOSS_TYPE = ("Dragon", "D", 14, 90, 13, 4, 0, 10)
 
 
 def spawn_boss(x, y):
