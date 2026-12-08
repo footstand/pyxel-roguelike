@@ -93,3 +93,9 @@ python main.py
 | `CLAUDE.md` | Claude Code に `AGENTS.md` を読み込ませるためのファイル |
 
 画面の文字には、pyxel に同梱されているピクセルフォント PixelMplus12 を使っています。見つからない環境では pyxel 標準のフォントで表示されます。
+
+## ライセンス
+
+[MIT License](LICENSE) です。
+
+PixelMplus12 フォントはこのリポジトリには含まれていません。pyxel に同梱されているものを読み込んで使っています。
