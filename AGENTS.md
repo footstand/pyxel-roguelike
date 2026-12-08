@@ -11,7 +11,7 @@
 
 ## 描画・実行
 - 外部画像ファイルは使わず、`pyxel.rect` や `pyxel.text` で描画する。
-- `python main.py` ですぐ動くようにする。
+- `uv run main.py` ですぐ動くようにする。
 
 ## UI
 - UIの文字とマップ上の記号は、pyxel 同梱のピクセルフォント PixelMplus12（`pyxel/examples/assets/PixelMplus12-Regular.ttf`、12px）で描く。
