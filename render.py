@@ -1,0 +1,154 @@
+"""画面の描画 (マップ・UI・各種ウィンドウ)."""
+import pyxel
+
+from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
+from controls import HELP_SECTIONS
+from dungeon import STAIRS, WALL
+from entities import exp_for_level
+from items import is_equipped
+
+
+def draw(game, text):
+    pyxel.cls(0)
+    draw_map(game, text)
+    draw_items(game, text)
+    draw_entities(game, text)
+    draw_ui(game, text)
+    if game.inventory_open:
+        draw_inventory(game, text)
+    if game.game_over:
+        draw_dialog(text, 8, "GAME OVER", 8, "PRESS R TO RESTART", 7)
+    if game.victory:
+        draw_dialog(text, 10, "YOU WIN!", 10, "PRESS R TO PLAY AGAIN", 7)
+    if game.help_open:
+        draw_help(text)
+    if game.confirm_quit:
+        draw_dialog(text, 7, "QUIT GAME?", 7, "Y:QUIT  N:BACK", 13)
+
+
+def draw_map(game, text):
+    """見えているマスは明るく、以前に見たマスは暗く描く。未探索のマスは描かない."""
+    for y, row in enumerate(game.dungeon.tiles):
+        for x, tile in enumerate(row):
+            if (x, y) in game.visible:
+                wall, floor, stairs, stairs_char = 5, 13, 4, 7
+            elif (x, y) in game.dungeon.explored:
+                wall, floor, stairs, stairs_char = 1, 1, 1, 4
+            else:
+                continue
+            px, py = x * TILE, y * TILE
+            if tile == WALL:
+                pyxel.rect(px, py, TILE, TILE, wall)
+            elif tile == STAIRS:
+                pyxel.rect(px, py, TILE, TILE, stairs)
+                text.glyph(x, y, ">", stairs_char)
+            else:
+                pyxel.pset(px + TILE // 2, py + TILE // 2, floor)
+
+
+def draw_items(game, text):
+    for item in game.floor_items:
+        if (item.x, item.y) in game.visible:
+            text.glyph(item.x, item.y, item.char, item.color, clear=True)
+
+
+def draw_entities(game, text):
+    for entity in game.enemies + [game.player]:
+        if (entity.x, entity.y) in game.visible:
+            text.glyph(entity.x, entity.y, entity.char, entity.color, clear=True)
+
+
+def draw_ui(game, text):
+    pyxel.line(0, UI_Y, SCREEN_W - 1, UI_Y, 13)
+    p = game.player
+    y = UI_Y + 4
+    # 左から順に並べる (数字の桁が増えても重ならないように)
+    x = text.draw(6, y, f"FLOOR {game.floor}", 7) + 14
+    x = text.draw(x, y, f"HP {p.hp}/{p.max_hp}", 7) + 6
+
+    # HP バー: 残りが少ないと赤くする
+    hp_color = 8 if p.hp <= p.max_hp // 4 else 11
+    bar_w = 60
+    pyxel.rect(x, y + 4, bar_w, 6, 1)
+    pyxel.rect(x, y + 4, bar_w * p.hp // p.max_hp, 6, hp_color)
+    x += bar_w + 14
+
+    x = text.draw(x, y, f"ATK {p.atk}", 7) + 12
+    x = text.draw(x, y, f"DEF {p.defense}", 7) + 12
+    x = text.draw(x, y, f"LV {p.level}", 7) + 6
+
+    # EXP バー: 今のレベルから次のレベルまでの進み具合
+    prev = exp_for_level(p.level)
+    exp_w = 40
+    pyxel.rect(x, y + 4, exp_w, 6, 1)
+    pyxel.rect(x, y + 4, exp_w * (p.exp - prev) // (p.next_exp - prev), 6, 10)
+
+    # メッセージは画面幅に収まらなければ単語の区切りで折り返し、最新の LOG_LINES 行を出す
+    lines = [line for message in game.messages for line in text.wrap(message, SCREEN_W - 8)]
+    lines = lines[-LOG_LINES:]
+    for i, line in enumerate(lines):
+        color = 7 if i == len(lines) - 1 else 13
+        text.draw(6, UI_Y + 18 + i * LINE_H, line, color)
+
+
+def draw_window(text, title):
+    """画面中央の大きなウィンドウの枠とタイトルを描き、左上の座標と大きさを返す."""
+    w, h = 280, SCREEN_H - 16
+    x, y = (SCREEN_W - w) // 2, 8
+    pyxel.rect(x, y, w, h, 0)
+    pyxel.rectb(x, y, w, h, 7)
+    text.draw(x + 10, y + 7, title, 7)
+    pyxel.line(x + 4, y + 24, x + w - 5, y + 24, 5)
+    return x, y, w, h
+
+
+def draw_inventory(game, text):
+    inventory = game.player.inventory
+    x, y, w, h = draw_window(text, f"INVENTORY  {len(inventory.items)}/{inventory.capacity}")
+    if not inventory.items:
+        text.draw(x + 24, y + 32, "(empty)", 13)
+    for i, item in enumerate(inventory.items):
+        row_y = y + 32 + i * LINE_H
+        if i == game.cursor:
+            pyxel.rect(x + 3, row_y - 1, w - 6, LINE_H, 1)
+            text.draw(x + 10, row_y, ">", 10)
+        text.draw(x + 24, row_y, item.char, item.color)
+        label = item.name + (" (E)" if is_equipped(game.player, item) else "")
+        is_first = item is game.combine_first
+        text.draw(x + 38, row_y, label, 10 if is_first else 7)
+        if is_first:
+            text.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
+    pyxel.line(x + 4, y + h - 44, x + w - 5, y + h - 44, 5)
+    if game.combine_first:
+        text.draw(x + 10, y + h - 38, f"Combine {game.combine_first.name} with?", 10)
+        text.draw(x + 10, y + h - 20, "C:combine  I:cancel", 13)
+        return
+    if inventory.items:
+        text.draw(x + 10, y + h - 38, inventory.items[game.cursor].describe(), 6)
+    text.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
+
+
+def draw_help(text):
+    x, y, w, h = draw_window(text, "HELP")
+    row_y = y + 30
+    for title, commands in HELP_SECTIONS:
+        text.draw(x + 10, row_y, title, 10)
+        row_y += LINE_H
+        for key, action in commands:
+            text.draw(x + 18, row_y, key, 7)
+            text.draw(x + 106, row_y, action, 13)
+            row_y += LINE_H
+        row_y += 4
+    pyxel.line(x + 4, y + h - 26, x + w - 5, y + h - 26, 5)
+    text.draw(x + 10, y + h - 20, "H/ESC:close", 13)
+
+
+def draw_dialog(text, border, title, title_color, hint, hint_color):
+    """マップ中央の小さなウィンドウ (ゲームオーバー・クリア・終了確認)."""
+    w, h = 200, 56
+    x = (SCREEN_W - w) // 2
+    y = (UI_Y - h) // 2
+    pyxel.rect(x, y, w, h, 0)
+    pyxel.rectb(x, y, w, h, border)
+    text.center(y + 12, title, title_color)
+    text.center(y + 32, hint, hint_color)
