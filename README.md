@@ -15,11 +15,39 @@
 
 ## 動かし方
 
-[uv](https://docs.astral.sh/uv/) を使います。次のコマンドで、必要な Python（3.14 以上）と pyxel が用意されてからゲームが起動します。
+[uv](https://docs.astral.sh/uv/) を使います。
+
+### uv のインストール
+
+macOS ではターミナルで次を実行します（Homebrew を使っている場合は `brew install uv` でも入ります）。
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows では PowerShell で次を実行します（`winget install --id=astral-sh.uv -e` でも入ります）。
+
+```
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+インストールしたら、ターミナルを開き直してから `uv --version` で確認してください。ほかの入れ方は [uv の公式ドキュメント](https://docs.astral.sh/uv/getting-started/installation/) にあります。
+
+### 環境構築
+
+```
+uv sync
+```
+
+Python 3.14 以上がなければ uv が自動でダウンロードし、プロジェクト内の `.venv` に `uv.lock` どおりのバージョンの pyxel を入れます。Python や pip を別に用意する必要はありません。
+
+### 起動
 
 ```
 uv run main.py
 ```
+
+`uv run` は起動の前に `uv sync` と同じ準備をするので、環境構築を省いていきなり実行することもできます。
 
 uv を使わない場合は、Python 3.14 以上の環境で次を実行してください。
 
