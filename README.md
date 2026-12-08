@@ -15,7 +15,13 @@
 
 ## 動かし方
 
-Python 3 と pyxel 3.x が必要です。
+[uv](https://docs.astral.sh/uv/) を使います。次のコマンドで、必要な Python（3.14 以上）と pyxel が用意されてからゲームが起動します。
+
+```
+uv run main.py
+```
+
+uv を使わない場合は、Python 3.14 以上の環境で次を実行してください。
 
 ```
 pip install pyxel
