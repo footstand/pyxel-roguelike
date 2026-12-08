@@ -6,6 +6,10 @@
 - 画像ファイルは使わず、すべて `pyxel.rect` と `pyxel.text` で描画します
 - 拾ったアイテムは、使う・装備する・2つを合成して強くすることができます
 
+| ダンジョン | 合成 |
+|---|---|
+| ![ダンジョンを探索している画面](docs/screenshots/dungeon.png) | ![インベントリで Potion どうしを合成しようとしている画面](docs/screenshots/combine.png) |
+
 ## 動かし方
 
 Python 3 と pyxel 3.x が必要です。
