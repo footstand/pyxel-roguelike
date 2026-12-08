@@ -37,6 +37,27 @@ MOVE_KEYS = {
 }
 ITEMS_PER_FLOOR = (2, 4)  # 1フロアに置くアイテム数の範囲
 LAST_FLOOR = 10  # ボスがいる最深階
+# H キーで開くヘルプに並べる操作の一覧
+HELP_SECTIONS = [
+    ("DUNGEON", [
+        ("Arrows/WASD", "Move / Attack"),
+        ("SPACE", "Wait 1 turn"),
+        ("G", "Pick up item"),
+        ("I", "Open inventory"),
+        ("ENTER", "Go down stairs"),
+        ("R", "Restart (game end)"),
+        ("H", "Show this help"),
+        ("ESC/Q", "Quit"),
+    ]),
+    ("INVENTORY", [
+        ("Up/Down W/S", "Select item"),
+        ("ENTER/Z", "Use / Equip"),
+        ("X", "Drop"),
+        ("C", "Combine 2 items"),
+        ("I/BACKSPACE", "Close / Cancel"),
+    ]),
+]
+
 FOV_RADIUS = 6  # プレイヤーの視界の半径 (マス)
 
 
@@ -44,7 +65,10 @@ class Game:
     font = None  # None なら pyxel 標準フォント
 
     def __init__(self):
-        pyxel.init(SCREEN_W, SCREEN_H, title="Pyxel Roguelike")
+        # ESC で即終了しないよう pyxel 標準の終了キーを無効にし、確認画面を出す
+        pyxel.init(SCREEN_W, SCREEN_H, title="Pyxel Roguelike", quit_key=pyxel.KEY_NONE)
+        self.confirm_quit = False
+        self.help_open = False
         if os.path.exists(FONT_PATH):
             self.font = pyxel.Font(FONT_PATH, FONT_SIZE)
         self.reset()
@@ -62,6 +86,7 @@ class Game:
         self.new_floor()
         self.log(f"Welcome! Defeat the boss on floor {LAST_FLOOR}.")
         self.log("Move:Arrows/WASD  Wait:SPACE  Get:G  Items:I  Stairs:ENTER")
+        self.log("Press H to see all commands.")
 
     def new_floor(self):
         is_last = self.floor == LAST_FLOOR
@@ -124,8 +149,20 @@ class Game:
 
     # --- 更新 ---
     def update(self):
-        if pyxel.btnp(pyxel.KEY_Q):
-            pyxel.quit()
+        if self.confirm_quit:
+            self.handle_quit_input()
+            return
+        if self.help_open:
+            # ヘルプを開いている間はターンを進めない
+            if pyxel.btnp(pyxel.KEY_H) or pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_BACKSPACE):
+                self.help_open = False
+            return
+        if pyxel.btnp(pyxel.KEY_H):
+            self.help_open = True
+            return
+        if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
+            self.confirm_quit = True
+            return
         if self.game_over or self.victory:
             if pyxel.btnp(pyxel.KEY_R):
                 self.reset()
@@ -138,6 +175,13 @@ class Game:
         if acted:
             self.enemy_turn()
             self.update_fov()
+
+    def handle_quit_input(self):
+        """終了確認画面の入力。Y で終了、N か ESC で戻る."""
+        if pyxel.btnp(pyxel.KEY_Y):
+            pyxel.quit()
+        if pyxel.btnp(pyxel.KEY_N) or pyxel.btnp(pyxel.KEY_ESCAPE):
+            self.confirm_quit = False
 
     def handle_player_input(self):
         """入力を処理し、ターンを消費する行動をしたら True を返す."""
@@ -290,6 +334,10 @@ class Game:
             self.draw_game_over()
         if self.victory:
             self.draw_victory()
+        if self.help_open:
+            self.draw_help()
+        if self.confirm_quit:
+            self.draw_confirm_quit()
 
     def draw_map(self):
         """見えているマスは明るく、以前に見たマスは暗く描く。未探索のマスは描かない."""
@@ -411,6 +459,34 @@ class Game:
         pyxel.rectb(x, y, w, h, 10)
         self.text_center(y + 12, "YOU WIN!", 10)
         self.text_center(y + 32, "PRESS R TO PLAY AGAIN", 7)
+
+    def draw_help(self):
+        w, h = 280, SCREEN_H - 16
+        x, y = (SCREEN_W - w) // 2, 8
+        pyxel.rect(x, y, w, h, 0)
+        pyxel.rectb(x, y, w, h, 7)
+        self.ui_text(x + 10, y + 7, "HELP", 7)
+        pyxel.line(x + 4, y + 24, x + w - 5, y + 24, 5)
+        row_y = y + 30
+        for title, commands in HELP_SECTIONS:
+            self.ui_text(x + 10, row_y, title, 10)
+            row_y += LINE_H
+            for key, action in commands:
+                self.ui_text(x + 18, row_y, key, 7)
+                self.ui_text(x + 106, row_y, action, 13)
+                row_y += LINE_H
+            row_y += 4
+        pyxel.line(x + 4, y + h - 26, x + w - 5, y + h - 26, 5)
+        self.ui_text(x + 10, y + h - 20, "H/ESC:close", 13)
+
+    def draw_confirm_quit(self):
+        w, h = 200, 56
+        x = (SCREEN_W - w) // 2
+        y = (UI_Y - h) // 2
+        pyxel.rect(x, y, w, h, 0)
+        pyxel.rectb(x, y, w, h, 7)
+        self.text_center(y + 12, "QUIT GAME?", 7)
+        self.text_center(y + 32, "Y:QUIT  N:BACK", 13)
 
     # --- 文字 ---
     def ui_text(self, x, y, text, color):
