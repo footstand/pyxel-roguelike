@@ -33,43 +33,44 @@ HELP_SECTIONS = [
 ]
 
 
-def update(game):
+def update(game, ui):
     """1フレーム分の入力を処理する."""
-    if game.confirm_quit:
-        handle_quit_input(game)
+    if ui.confirm_quit:
+        handle_quit_input(ui)
         return
-    if game.help_open:
+    if ui.help_open:
         # ヘルプを開いている間はターンを進めない
         if pyxel.btnp(pyxel.KEY_H) or pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_BACKSPACE):
-            game.help_open = False
+            ui.help_open = False
         return
     if pyxel.btnp(pyxel.KEY_H):
-        game.help_open = True
+        ui.help_open = True
         return
     if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
-        game.confirm_quit = True
+        ui.confirm_quit = True
         return
     if game.game_over or game.victory:
         if pyxel.btnp(pyxel.KEY_R):
             game.reset()
+            ui.close_inventory()
         return
-    if game.inventory_open:
-        acted = handle_inventory_input(game)
+    if ui.inventory_open:
+        acted = handle_inventory_input(game, ui)
     else:
-        acted = handle_player_input(game)
+        acted = handle_player_input(game, ui)
     if acted:
         game.end_player_turn()
 
 
-def handle_quit_input(game):
+def handle_quit_input(ui):
     """終了確認画面の入力。Y で終了、N か ESC で戻る."""
     if pyxel.btnp(pyxel.KEY_Y):
         pyxel.quit()
     if pyxel.btnp(pyxel.KEY_N) or pyxel.btnp(pyxel.KEY_ESCAPE):
-        game.confirm_quit = False
+        ui.confirm_quit = False
 
 
-def handle_player_input(game):
+def handle_player_input(game, ui):
     """ダンジョン画面の入力。ターンを消費する行動をしたら True を返す."""
     for key, (dx, dy) in MOVE_KEYS.items():
         if pyxel.btnp(key, hold=10, repeat=4):
@@ -79,33 +80,51 @@ def handle_player_input(game):
     if pyxel.btnp(pyxel.KEY_G):
         return game.pick_up(report_nothing=True)
     if pyxel.btnp(pyxel.KEY_I):
-        game.open_inventory()  # 開くだけならターンを消費しない
+        ui.open_inventory()  # 開くだけならターンを消費しない
         return False  # 同じフレームの ENTER で階段を降りないよう、ここで終える
     if pyxel.btnp(pyxel.KEY_RETURN):
         game.try_descend()
     return False
 
 
-def handle_inventory_input(game):
-    """インベントリ画面の入力。ターンを消費する行動をしたら True を返す."""
+def handle_inventory_input(game, ui):
+    """インベントリ画面の入力。ターンを消費する行動をしたら True を返す.
+
+    使う・捨てる・合成でターンを消費したら、インベントリを閉じる。
+    """
     if pyxel.btnp(pyxel.KEY_I) or pyxel.btnp(pyxel.KEY_BACKSPACE):
-        if game.combine_first:
-            game.combine_first = None  # 合成の選択だけ取り消す
+        if ui.combine_first:
+            ui.combine_first = None  # 合成の選択だけ取り消す
         else:
-            game.close_inventory()
+            ui.close_inventory()
         return False
     items = game.player.inventory.items
     if not items:
         return False
     if pyxel.btnp(pyxel.KEY_UP, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_W, hold=10, repeat=4):
-        game.move_cursor(-1)
+        ui.move_cursor(-1, len(items))
     if pyxel.btnp(pyxel.KEY_DOWN, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_S, hold=10, repeat=4):
-        game.move_cursor(1)
-    item = items[game.cursor]
+        ui.move_cursor(1, len(items))
+    item = items[ui.cursor]
+    acted = False
     if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_Z):
-        return game.use(item)
-    if pyxel.btnp(pyxel.KEY_X):
-        return game.drop(item)
-    if pyxel.btnp(pyxel.KEY_C):
-        return game.select_for_combine(item)
-    return False
+        acted = game.use(item)
+    elif pyxel.btnp(pyxel.KEY_X):
+        acted = game.drop(item)
+    elif pyxel.btnp(pyxel.KEY_C):
+        acted = select_for_combine(game, ui, item)
+    if acted:
+        ui.close_inventory()
+    return acted
+
+
+def select_for_combine(game, ui, item):
+    """1回目の C で1つめを選び、2回目の C で合成する。合成できたら True."""
+    if ui.combine_first is None:
+        ui.combine_first = item
+        return False
+    if ui.combine_first is item:
+        ui.combine_first = None  # 同じものをもう一度選んだら取り消し
+        return False
+    first, ui.combine_first = ui.combine_first, None
+    return game.combine(first, item)

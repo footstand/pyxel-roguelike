@@ -6,6 +6,7 @@ import render
 from config import SCREEN_H, SCREEN_W
 from game import Game
 from text import TextRenderer
+from ui import UIState
 
 
 def main():
@@ -13,7 +14,8 @@ def main():
     pyxel.init(SCREEN_W, SCREEN_H, title="Pyxel Roguelike", quit_key=pyxel.KEY_NONE)
     text = TextRenderer()
     game = Game()
-    pyxel.run(lambda: controls.update(game), lambda: render.draw(game, text))
+    ui = UIState()
+    pyxel.run(lambda: controls.update(game, ui), lambda: render.draw(game, ui, text))
 
 
 if __name__ == "__main__":

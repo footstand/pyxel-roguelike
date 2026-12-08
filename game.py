@@ -1,4 +1,4 @@
-"""ゲームの状態と、行動・ターンの進め方 (入力と描画は持たない)."""
+"""ダンジョンの世界の状態と、行動・ターンの進め方 (画面の状態・入力・描画は持たない)."""
 import random
 
 from config import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, LOG_LINES, MAP_H, MAP_W
@@ -10,8 +10,6 @@ from items import drop_item, random_item, use_item
 
 class Game:
     def __init__(self):
-        self.confirm_quit = False
-        self.help_open = False
         self.reset()
 
     # --- 状態管理 ---
@@ -21,8 +19,6 @@ class Game:
         self.messages = []
         self.game_over = False
         self.victory = False
-        self.close_inventory()
-        self.cursor = 0
         self.new_floor()
         self.log(f"Welcome! Defeat the boss on floor {LAST_FLOOR}.")
         self.log("Move:Arrows/WASD  Wait:SPACE  Get:G  Items:I  Stairs:ENTER")
@@ -144,25 +140,10 @@ class Game:
         self.log(f"You pick up the {item.name}.")
         return True
 
-    # --- インベントリ ---
-    def open_inventory(self):
-        self.inventory_open = True
-        self.cursor = 0
-        self.combine_first = None  # 合成の1つめに選んだアイテム
-
-    def close_inventory(self):
-        self.inventory_open = False
-        self.combine_first = None
-
-    def move_cursor(self, step):
-        items = self.player.inventory.items
-        self.cursor = (self.cursor + step) % len(items)
-
+    # --- インベントリのアイテム (ターンを消費したら True を返す) ---
     def use(self, item):
         message, acted = use_item(self.player, item)
         self.log(message)
-        if acted:
-            self.close_inventory()
         return acted
 
     def drop(self, item):
@@ -174,20 +155,9 @@ class Game:
         item.x, item.y = p.x, p.y
         self.floor_items.append(item)
         self.log(f"You drop the {item.name}.")
-        self.close_inventory()
         return True
 
-    def select_for_combine(self, item):
-        """1回目の C で1つめを選び、2回目の C で合成する。合成できたら True."""
-        if self.combine_first is None:
-            self.combine_first = item
-            return False
-        if self.combine_first is item:
-            self.combine_first = None  # 同じものをもう一度選んだら取り消し
-            return False
-        message, combined = combine(self.player, self.combine_first, item)
+    def combine(self, first, second):
+        message, combined = combine(self.player, first, second)
         self.log(message)
-        self.combine_first = None
-        if combined:
-            self.close_inventory()
         return combined

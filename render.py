@@ -8,21 +8,21 @@ from entities import exp_for_level
 from items import is_equipped
 
 
-def draw(game, text):
+def draw(game, ui, text):
     pyxel.cls(0)
     draw_map(game, text)
     draw_items(game, text)
     draw_entities(game, text)
     draw_ui(game, text)
-    if game.inventory_open:
-        draw_inventory(game, text)
+    if ui.inventory_open:
+        draw_inventory(game, ui, text)
     if game.game_over:
         draw_dialog(text, 8, "GAME OVER", 8, "PRESS R TO RESTART", 7)
     if game.victory:
         draw_dialog(text, 10, "YOU WIN!", 10, "PRESS R TO PLAY AGAIN", 7)
-    if game.help_open:
+    if ui.help_open:
         draw_help(text)
-    if game.confirm_quit:
+    if ui.confirm_quit:
         draw_dialog(text, 7, "QUIT GAME?", 7, "Y:QUIT  N:BACK", 13)
 
 
@@ -102,29 +102,29 @@ def draw_window(text, title):
     return x, y, w, h
 
 
-def draw_inventory(game, text):
+def draw_inventory(game, ui, text):
     inventory = game.player.inventory
     x, y, w, h = draw_window(text, f"INVENTORY  {len(inventory.items)}/{inventory.capacity}")
     if not inventory.items:
         text.draw(x + 24, y + 32, "(empty)", 13)
     for i, item in enumerate(inventory.items):
         row_y = y + 32 + i * LINE_H
-        if i == game.cursor:
+        if i == ui.cursor:
             pyxel.rect(x + 3, row_y - 1, w - 6, LINE_H, 1)
             text.draw(x + 10, row_y, ">", 10)
         text.draw(x + 24, row_y, item.char, item.color)
         label = item.name + (" (E)" if is_equipped(game.player, item) else "")
-        is_first = item is game.combine_first
+        is_first = item is ui.combine_first
         text.draw(x + 38, row_y, label, 10 if is_first else 7)
         if is_first:
             text.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
     pyxel.line(x + 4, y + h - 44, x + w - 5, y + h - 44, 5)
-    if game.combine_first:
-        text.draw(x + 10, y + h - 38, f"Combine {game.combine_first.name} with?", 10)
+    if ui.combine_first:
+        text.draw(x + 10, y + h - 38, f"Combine {ui.combine_first.name} with?", 10)
         text.draw(x + 10, y + h - 20, "C:combine  I:cancel", 13)
         return
     if inventory.items:
-        text.draw(x + 10, y + h - 38, inventory.items[game.cursor].describe(), 6)
+        text.draw(x + 10, y + h - 38, inventory.items[ui.cursor].describe(), 6)
     text.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
 
 
