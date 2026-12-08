@@ -80,10 +80,11 @@ class Player(Entity):
 
 
 class Enemy(Entity):
-    def __init__(self, x, y, name, char, color, hp, atk, defense, exp, sight):
+    def __init__(self, x, y, name, char, color, hp, atk, defense, exp, sight, is_boss=False):
         super().__init__(x, y, name, char, color, hp, atk, defense)
         self.exp = exp  # 倒したときにもらえる経験値
         self.sight = sight  # この距離以内ならプレイヤーを追いかける
+        self.is_boss = is_boss  # 倒すとゲームクリア
 
     def act(self, player, dungeon, enemies):
         """1ターン分行動する。ログに出すメッセージを返す (なければ None)."""
@@ -135,6 +136,14 @@ def spawn_enemy(x, y, floor):
     name, char, color, hp, atk, defense, exp, sight, _ = random.choice(candidates)
     bonus = (floor - 1) // 2
     return Enemy(x, y, name, char, color, hp + bonus * 2, atk + bonus, defense, exp + bonus, sight)
+
+
+# 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
+BOSS_TYPE = ("Dragon", "D", 14, 60, 11, 3, 0, 10)
+
+
+def spawn_boss(x, y):
+    return Enemy(x, y, *BOSS_TYPE, is_boss=True)
 
 
 def attack(attacker, defender):

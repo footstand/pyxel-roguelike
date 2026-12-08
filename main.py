@@ -5,7 +5,7 @@ import random
 import pyxel
 
 from dungeon import STAIRS, WALL, Dungeon
-from entities import Player, attack, exp_for_level, is_occupied, spawn_enemy
+from entities import Player, attack, exp_for_level, is_occupied, spawn_boss, spawn_enemy
 from items import combine, drop_item, is_equipped, random_item, use_item
 
 SCREEN_W = 384
@@ -36,6 +36,7 @@ MOVE_KEYS = {
     pyxel.KEY_D: (1, 0),
 }
 ITEMS_PER_FLOOR = (2, 4)  # 1フロアに置くアイテム数の範囲
+LAST_FLOOR = 10  # ボスがいる最深階
 
 
 class Game:
@@ -54,16 +55,20 @@ class Game:
         self.player = Player()
         self.messages = []
         self.game_over = False
+        self.victory = False
         self.close_inventory()
         self.cursor = 0
         self.new_floor()
-        self.log("Welcome to the dungeon!")
+        self.log(f"Welcome! Defeat the boss on floor {LAST_FLOOR}.")
         self.log("Move:Arrows/WASD  Wait:SPACE  Get:G  Items:I  Stairs:ENTER")
 
     def new_floor(self):
-        self.dungeon = Dungeon(MAP_W, MAP_H)
+        is_last = self.floor == LAST_FLOOR
+        self.dungeon = Dungeon(MAP_W, MAP_H, has_stairs=not is_last)
         self.player.x, self.player.y = self.dungeon.rooms[0].center()
         self.enemies = []
+        if is_last:  # 階段のかわりに、開始部屋から最も遠い部屋にボスを置く
+            self.enemies.append(spawn_boss(*self.dungeon.rooms[-1].center()))
         for room in self.dungeon.rooms[1:]:
             for _ in range(random.randint(0, 1 + self.floor // 2)):
                 x, y = room.random_point()
@@ -115,7 +120,7 @@ class Game:
     def update(self):
         if pyxel.btnp(pyxel.KEY_Q):
             pyxel.quit()
-        if self.game_over:
+        if self.game_over or self.victory:
             if pyxel.btnp(pyxel.KEY_R):
                 self.reset()
             return
@@ -232,6 +237,10 @@ class Game:
                 self.log(f"The {target.name} is defeated. +{target.exp} EXP")
                 for level in p.gain_exp(target.exp):
                     self.log(f"Level up! You are now level {level}.")
+                if target.is_boss:
+                    self.victory = True
+                    self.log("You conquered the dungeon! Press R to play again.")
+                    return False  # クリアしたので敵のターンは発生しない
             return True
         if self.dungeon.is_walkable(nx, ny):
             p.x, p.y = nx, ny
@@ -248,6 +257,8 @@ class Game:
         self.floor += 1
         self.new_floor()
         self.log(f"You go down to floor {self.floor}.")
+        if self.floor == LAST_FLOOR:
+            self.log("You feel a terrible presence... The Dragon awaits!")
 
     def enemy_turn(self):
         for enemy in self.enemies:
@@ -270,6 +281,8 @@ class Game:
             self.draw_inventory()
         if self.game_over:
             self.draw_game_over()
+        if self.victory:
+            self.draw_victory()
 
     def draw_map(self):
         for y, row in enumerate(self.dungeon.tiles):
@@ -373,6 +386,15 @@ class Game:
         pyxel.rectb(x, y, w, h, 8)
         self.text_center(y + 12, "GAME OVER", 8)
         self.text_center(y + 32, "PRESS R TO RESTART", 7)
+
+    def draw_victory(self):
+        w, h = 200, 56
+        x = (SCREEN_W - w) // 2
+        y = (UI_Y - h) // 2
+        pyxel.rect(x, y, w, h, 0)
+        pyxel.rectb(x, y, w, h, 10)
+        self.text_center(y + 12, "YOU WIN!", 10)
+        self.text_center(y + 32, "PRESS R TO PLAY AGAIN", 7)
 
     # --- 文字 ---
     def ui_text(self, x, y, text, color):

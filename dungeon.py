@@ -35,7 +35,7 @@ class Room:
 class Dungeon:
     """部屋と通路でできた1フロア分のマップ."""
 
-    def __init__(self, width, height, max_rooms=8, min_size=3, max_size=7):
+    def __init__(self, width, height, max_rooms=8, min_size=3, max_size=7, has_stairs=True):
         self.width = width
         self.height = height
         # 部屋が2つ以上できるまで作り直す (開始部屋と階段部屋を分けるため)
@@ -43,7 +43,9 @@ class Dungeon:
             self._generate(max_rooms, min_size, max_size)
             if len(self.rooms) >= 2:
                 break
-        self._place_stairs()
+        self.stairs = None
+        if has_stairs:  # 最深階には階段を置かない
+            self._place_stairs()
 
     # --- 生成 ---
     def _generate(self, max_rooms, min_size, max_size):
