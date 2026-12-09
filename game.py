@@ -94,14 +94,15 @@ class Game:
         for enemy in list(self.enemies):  # 防具の Spikes で倒れた敵はリストから消える
             for message in enemy.act(self.player, self.dungeon, self.enemies):
                 self.log(message)
-            if not enemy.is_alive:
-                self.defeat(enemy)
-                if self.victory:
-                    return
+            # 死亡の判定を先にする (Spikes で敵と相打ちになっても、Feast で生き返ったりクリアになったりしない)
             if not self.player.is_alive:
                 self.game_over = True
                 self.log("You died... Press R to restart.")
                 return
+            if not enemy.is_alive:
+                self.defeat(enemy)
+                if self.victory:
+                    return
 
     def defeat(self, enemy):
         """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア."""

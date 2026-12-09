@@ -150,5 +150,6 @@ def handle_trait_choice_input(game, ui):
     if pyxel.btnp(pyxel.KEY_DOWN, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_S, hold=10, repeat=4):
         ui.trait_cursor = (ui.trait_cursor + 1) % len(traits)
     if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_Z) or pyxel.btnp(pyxel.KEY_C):
+        ui.cancel_trait_choice()  # 合成できなかったとき (素材の特性を捨てたときなど) も画面を閉じる
         return game.combine(first, second, discard=traits[ui.trait_cursor])
     return False

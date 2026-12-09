@@ -13,6 +13,7 @@
 数字そのものより、設定を変えたときの差を見るのに使う。
 """
 import argparse
+import ast
 import importlib
 import os
 import random
@@ -180,7 +181,7 @@ def apply_patches(patches):
     for patch in patches:
         target, value = patch.split("=", 1)
         module, name = target.rsplit(".", 1)
-        setattr(importlib.import_module(module), name, eval(value))
+        setattr(importlib.import_module(module), name, ast.literal_eval(value))
 
 
 def main():
