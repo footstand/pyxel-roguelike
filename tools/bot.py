@@ -86,6 +86,7 @@ class Bot:
         if g.floor == self.last_floor:
             self.record_last_floor()
         goals = set()
+        target = None
         if self.style == "explore":
             target = self.chase_target()
             if target:
@@ -103,6 +104,8 @@ class Bot:
                 return
             goals = {g.dungeon.stairs}
         step = self.next_step(goals)
+        if step is None and target:
+            self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
         if step is None or g.try_move(*step):
             g.end_player_turn()  # 行き先がなければその場で待つ
 
@@ -199,7 +202,7 @@ class Bot:
         敵とアイテムの間を往復し続けることがあるので、一度選んだ敵は倒すまで追う。
         """
         g, p = self.g, self.g.player
-        if self.target in g.enemies:  # 階を移ると敵のリストが入れ替わるので、前の階の敵は外れる
+        if any(e is self.target for e in g.enemies):  # 階を移ると敵のリストが入れ替わるので、前の階の敵は外れる
             return self.target
         visible = [e for e in g.enemies if (e.x, e.y) in g.visible]
         self.target = min(visible, key=lambda e: abs(e.x - p.x) + abs(e.y - p.y), default=None)
