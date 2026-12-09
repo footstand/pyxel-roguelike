@@ -5,6 +5,13 @@ from items import Inventory
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
+# 装備の特性の強さ
+CRITICAL_CHANCE = 0.2  # Keen
+DODGE_CHANCE = 0.2  # Dodge
+FURY_ATK = 3  # Fury
+REGEN_INTERVAL = 3  # Regen: このターン数ごとに 1 回復
+FEAST_HEAL = 3  # Feast
+
 # レベルアップで上がる能力値
 LEVEL_UP_HP = 5
 LEVEL_UP_ATK = 1
@@ -43,6 +50,15 @@ class Entity:
     def take_damage(self, amount):
         self.hp = max(0, self.hp - amount)
 
+    def heal(self, amount):
+        """HP を回復し、実際に回復した量を返す."""
+        amount = min(amount, self.max_hp - self.hp)
+        self.hp += amount
+        return amount
+
+    def has_trait(self, name):
+        return False  # 特性は装備に付くので、装備のない敵は持たない
+
 
 class Player(Entity):
     def __init__(self, x=0, y=0):
@@ -53,6 +69,7 @@ class Player(Entity):
         self.inventory = Inventory()
         self.weapon = None
         self.armor = None
+        self.regen_turns = 0  # Regen で回復するまでの経過ターン
 
     def gain_exp(self, amount):
         """経験値を足す。レベルが上がったら上がった後のレベルのリストを返す."""
@@ -72,11 +89,28 @@ class Player(Entity):
     # 装備中の武器・防具のぶんを足した値
     @property
     def atk(self):
-        return self.base_atk + (self.weapon.value if self.weapon else 0)
+        atk = self.base_atk + (self.weapon.value if self.weapon else 0)
+        if self.has_trait("Fury") and self.hp * 2 <= self.max_hp:
+            atk += FURY_ATK
+        return atk
 
     @property
     def defense(self):
         return self.base_defense + (self.armor.value if self.armor else 0)
+
+    def has_trait(self, name):
+        """装備中の武器か防具にその特性が付いているか."""
+        return any(item and name in item.traits for item in (self.weapon, self.armor))
+
+    def regenerate(self):
+        """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する."""
+        if not self.has_trait("Regen"):
+            self.regen_turns = 0
+            return
+        self.regen_turns += 1
+        if self.regen_turns >= REGEN_INTERVAL:
+            self.regen_turns = 0
+            self.heal(1)
 
 
 class Enemy(Entity):
@@ -87,7 +121,7 @@ class Enemy(Entity):
         self.is_boss = is_boss  # 倒すとゲームクリア
 
     def act(self, player, dungeon, enemies):
-        """1ターン分行動する。ログに出すメッセージを返す (なければ None)."""
+        """1ターン分行動する。ログに出すメッセージのリストを返す."""
         dx = player.x - self.x
         dy = player.y - self.y
         distance = abs(dx) + abs(dy)
@@ -102,7 +136,7 @@ class Enemy(Entity):
             if dungeon.is_walkable(nx, ny) and not is_occupied(nx, ny, player, enemies):
                 self.x, self.y = nx, ny
                 break
-        return None
+        return []
 
 
 def _steps_toward(dx, dy):
@@ -147,9 +181,30 @@ def spawn_boss(x, y):
 
 
 def attack(attacker, defender):
-    """攻撃を1回行い、ログ用のメッセージを返す."""
-    damage = max(1, attacker.atk - defender.defense + random.randint(-1, 1))
+    """攻撃を1回行い、ログ用のメッセージのリストを返す.
+
+    装備の特性 (Dodge, Sharp, Keen, Drain, Spikes) もここで効く。
+    """
+    by_player = isinstance(attacker, Player)
+    if defender.has_trait("Dodge") and random.random() < DODGE_CHANCE:
+        return [f"You dodge the {attacker.name}'s attack."]
+    defense = 0 if attacker.has_trait("Sharp") else defender.defense
+    damage = max(1, attacker.atk - defense + random.randint(-1, 1))
+    critical = attacker.has_trait("Keen") and random.random() < CRITICAL_CHANCE
+    if critical:
+        damage *= 2
     defender.take_damage(damage)
-    if isinstance(attacker, Player):
-        return f"You hit the {defender.name} for {damage}."
-    return f"The {attacker.name} hits you for {damage}."
+    if by_player:
+        hit = f"You hit the {defender.name} for {damage}."
+    else:
+        hit = f"The {attacker.name} hits you for {damage}."
+    messages = [f"Critical! {hit}" if critical else hit]
+    if attacker.has_trait("Drain"):
+        healed = attacker.heal(max(1, damage // 3))
+        if healed:
+            messages.append(f"You drain {healed} HP.")
+    if defender.has_trait("Spikes"):
+        spike = max(1, damage // 2)
+        attacker.take_damage(spike)
+        messages.append(f"Spikes hit the {attacker.name} for {spike}.")
+    return messages

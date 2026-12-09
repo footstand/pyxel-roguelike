@@ -25,6 +25,21 @@ ITEM_DATA = {
     "Chain Mail": ("[", 13, ARMOR, 3),
 }
 
+# 装備の特性: name -> (付く装備の種類, 説明)
+# 同じ部位の装備どうしを合成すると、後に選んだ方の特性が先に選んだ方へ移る
+TRAITS = {
+    "Drain": (WEAPON, "Heals 1/3 of the damage you deal."),
+    "Keen": (WEAPON, "1 in 5 hits deal double damage."),
+    "Sharp": (WEAPON, "Your hits ignore enemy DEF."),
+    "Fury": (WEAPON, "ATK +3 while HP is half or less."),
+    "Spikes": (ARMOR, "Attackers take half the damage."),
+    "Regen": (ARMOR, "Heals 1 HP every 3 turns."),
+    "Dodge": (ARMOR, "1 in 5 enemy attacks miss."),
+    "Feast": (ARMOR, "Heals 3 HP per enemy defeated."),
+}
+MAX_TRAITS = 3  # 1つの装備に付けられる特性の数
+TRAIT_CHANCE = 0.3  # 床に落ちる装備に特性が1つ付く確率
+
 # 床に落ちるアイテム: name, 出現する最小フロア, 出やすさ
 # (Hi-Potion と Life Herb は合成でしか作れない)
 SPAWN_TABLE = [
@@ -47,6 +62,7 @@ class Item:
         self.kind = kind
         self.value = value  # 回復量・上昇量など、種類ごとの効果の大きさ
         self.plus = 0  # 合成で強化された量 (装備のみ)
+        self.traits = []  # 特性の名前 (装備のみ。TRAITS を参照)
         self.x = 0  # 床に落ちているときの位置
         self.y = 0
 
@@ -82,7 +98,15 @@ def random_item(floor):
     candidates = [entry for entry in SPAWN_TABLE if entry[1] <= floor]
     weights = [entry[2] for entry in candidates]
     name = random.choices(candidates, weights)[0][0]
-    return make_item(name)
+    item = make_item(name)
+    if item.is_equipment and random.random() < TRAIT_CHANCE:
+        item.traits.append(random.choice(traits_for(item.kind)))
+    return item
+
+
+def traits_for(kind):
+    """その種類の装備に付く特性の名前のリスト."""
+    return [name for name, (trait_kind, _) in TRAITS.items() if trait_kind == kind]
 
 
 class Inventory:
