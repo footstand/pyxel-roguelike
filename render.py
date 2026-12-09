@@ -5,7 +5,7 @@ from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
 from dungeon import STAIRS, WALL
 from entities import exp_for_level
-from items import TRAITS, is_equipped
+from items import MAX_TRAITS, TRAITS, is_equipped
 
 
 def draw(game, ui, writer):
@@ -144,12 +144,12 @@ def draw_inventory(game, ui, writer):
 
 def draw_trait_choice(ui, writer):
     """合成で特性が枠からあふれたとき、捨てる特性を選ぶ小さなウィンドウ."""
-    first, _, traits = ui.trait_choice
+    traits = ui.trait_choice[2]
     w, h = 240, 64 + len(traits) * LINE_H
     x, y = (SCREEN_W - w) // 2, 67  # アイテムの行の境目に合わせ、下の説明欄には重ねない
     pyxel.rect(x, y, w, h, 0)
     pyxel.rectb(x, y, w, h, 10)
-    writer.draw(x + 10, y + 8, f"{first.name}: too many traits.", 10)
+    writer.draw(x + 10, y + 8, f"Too many traits (max {MAX_TRAITS}).", 10)
     writer.draw(x + 10, y + 8 + LINE_H, "Choose one to discard.", 7)
     for i, trait in enumerate(traits):
         row_y = y + 12 + (i + 2) * LINE_H

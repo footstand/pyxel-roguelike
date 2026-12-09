@@ -15,6 +15,7 @@
 - `entities.py`: プレイヤー・敵・戦闘
 - `items.py`: アイテム・インベントリ
 - `crafting.py`: 合成
+- `tools/bot.py`: 自動で遊んで難易度を測るボット（ゲーム本体からは使わない）
 
 ## 描画・実行
 - 外部画像ファイルは使わず、`pyxel.rect` や `pyxel.text` で描画する。

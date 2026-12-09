@@ -4,8 +4,17 @@ import random
 import crafting
 from config import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, LOG_LINES, MAP_H, MAP_W
 from dungeon import Dungeon
-from entities import FEAST_HEAL, Player, attack, is_occupied, spawn_boss, spawn_enemy
-from items import random_item, remove_item, use_item
+from entities import (
+    DROP_CHANCE,
+    ENEMY_DROPS,
+    FEAST_HEAL,
+    Player,
+    attack,
+    is_occupied,
+    spawn_boss,
+    spawn_enemy,
+)
+from items import make_item, random_item, remove_item, use_item
 
 
 class Game:
@@ -95,7 +104,7 @@ class Game:
                 return
 
     def defeat(self, enemy):
-        """倒した敵を取り除き、経験値と特性 Feast の回復を与える。ボスならクリア."""
+        """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア."""
         p = self.player
         self.enemies.remove(enemy)
         self.log(f"The {enemy.name} is defeated. +{enemy.exp} EXP")
@@ -105,9 +114,22 @@ class Game:
             healed = p.heal(FEAST_HEAL)
             if healed:
                 self.log(f"You feel refreshed. +{healed} HP")
+        self.drop_material(enemy)
         if enemy.is_boss:
             self.victory = True
             self.log("You conquered the dungeon! Press R to play again.")
+
+    def drop_material(self, enemy):
+        """倒れた敵がいたマスに、確率で素材を落とす (アイテムが置けないマスなら落とさない)."""
+        name = ENEMY_DROPS.get(enemy.name)
+        if name is None or random.random() >= DROP_CHANCE:
+            return
+        if not self.can_place_item(enemy.x, enemy.y):
+            return
+        item = make_item(name)
+        item.x, item.y = enemy.x, enemy.y
+        self.floor_items.append(item)
+        self.log(f"The {enemy.name} drops a {item.name}.")
 
     # --- プレイヤーの行動 (ターンを消費したら True を返す) ---
     def try_move(self, dx, dy):

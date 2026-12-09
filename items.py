@@ -8,6 +8,7 @@ DEF_UP = "def_up"  # 防御力が永続的に上がる
 MAX_HP_UP = "max_hp_up"  # 最大 HP が永続的に上がる
 WEAPON = "weapon"  # 装備すると攻撃力が上がる
 ARMOR = "armor"  # 装備すると防御力が上がる
+MATERIAL = "material"  # 敵が落とす素材。装備と合成すると特性が付く
 
 FULL_HEAL = 999
 
@@ -23,6 +24,12 @@ ITEM_DATA = {
     "Sword": (")", 7, WEAPON, 4),
     "Leather": ("[", 4, ARMOR, 1),
     "Chain Mail": ("[", 13, ARMOR, 3),
+    "Slime Gel": ("*", 11, MATERIAL, 0),
+    "Bat Wing": ("*", 13, MATERIAL, 0),
+    "Goblin Fang": ("*", 9, MATERIAL, 0),
+    "Orc Tusk": ("*", 8, MATERIAL, 0),
+    "Troll Blood": ("*", 3, MATERIAL, 0),
+    "Wraith Dust": ("*", 6, MATERIAL, 0),
 }
 
 # 装備の特性: name -> (付く装備の種類, 説明)
@@ -38,10 +45,20 @@ TRAITS = {
     "Feast": (ARMOR, "Heals 3 HP per enemy defeated."),
 }
 MAX_TRAITS = 3  # 1つの装備に付けられる特性の数
+
+# 素材と装備を合成したときに付く特性 (回復系の Regen と Drain は後半の敵の素材だけ)
+MATERIAL_TRAITS = {
+    "Slime Gel": "Spikes",
+    "Bat Wing": "Dodge",
+    "Goblin Fang": "Keen",
+    "Orc Tusk": "Fury",
+    "Troll Blood": "Regen",
+    "Wraith Dust": "Drain",
+}
 TRAIT_CHANCE = 0.3  # 床に落ちる装備に特性が1つ付く確率
 
 # 床に落ちるアイテム: name, 出現する最小フロア, 出やすさ
-# (Hi-Potion と Life Herb は合成でしか作れない)
+# (Hi-Potion と Life Herb は合成でしか作れない。素材は敵が落とす)
 SPAWN_TABLE = [
     ("Potion", 1, 6),
     ("Elixir", 3, 1),
@@ -85,7 +102,15 @@ class Item:
             return f"Raises max HP by {self.value} forever."
         if self.kind == WEAPON:
             return f"Weapon. ATK +{self.value} while equipped."
+        if self.kind == MATERIAL:
+            trait = MATERIAL_TRAITS[self.base_name]
+            return f"Material. Adds {trait} to {equipment_label(TRAITS[trait][0])}."
         return f"Armor. DEF +{self.value} while equipped."
+
+
+def equipment_label(kind):
+    """メッセージで使う部位の呼び方 ("a weapon" / "armor")."""
+    return "a weapon" if kind == WEAPON else "armor"
 
 
 def make_item(name):
@@ -135,6 +160,8 @@ def is_equipped(player, item):
 
 def use_item(player, item):
     """アイテムを使う/装備する。(ログ用メッセージ, ターンを消費したか) を返す."""
+    if item.kind == MATERIAL:
+        return f"Combine the {item.name} with equipment to use it.", False
     if item.kind == HEAL:
         if player.hp >= player.max_hp:
             return "Your HP is already full.", False

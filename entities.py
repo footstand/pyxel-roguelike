@@ -5,6 +5,9 @@ from items import Inventory
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
+# DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/4) のダメージは受ける
+MIN_DAMAGE_DIVISOR = 4
+
 # 装備の特性の強さ
 CRITICAL_CHANCE = 0.2  # Keen
 DODGE_CHANCE = 0.2  # Dodge
@@ -164,8 +167,8 @@ ENEMY_TYPES = [
     ("Bat", "b", 13, 5, 4, 0, 3, 6, 1, 6),
     ("Goblin", "g", 9, 12, 5, 1, 5, 6, 2, 8),
     ("Orc", "O", 8, 20, 7, 2, 10, 7, 4, 10),
-    ("Troll", "T", 3, 36, 8, 3, 16, 7, 6, 10),
-    ("Wraith", "W", 6, 26, 9, 1, 20, 9, 8, 10),
+    ("Troll", "T", 3, 36, 9, 3, 16, 7, 6, 10),
+    ("Wraith", "W", 6, 26, 11, 1, 20, 9, 8, 10),
 ]
 
 
@@ -177,8 +180,20 @@ def spawn_enemy(x, y, floor):
     return Enemy(x, y, name, char, color, hp + bonus * 2, atk + bonus, defense, exp + bonus, sight)
 
 
+# 敵が倒されたときに落とす素材 (ボスは落とさない)
+ENEMY_DROPS = {
+    "Slime": "Slime Gel",
+    "Bat": "Bat Wing",
+    "Goblin": "Goblin Fang",
+    "Orc": "Orc Tusk",
+    "Troll": "Troll Blood",
+    "Wraith": "Wraith Dust",
+}
+DROP_CHANCE = 0.1
+
+
 # 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
-BOSS_TYPE = ("Dragon", "D", 14, 120, 15, 4, 0, 10)
+BOSS_TYPE = ("Dragon", "D", 14, 200, 24, 4, 0, 10)
 
 
 def spawn_boss(x, y):
@@ -194,7 +209,8 @@ def attack(attacker, defender):
     if defender.has_trait("Dodge") and random.random() < DODGE_CHANCE:
         return [f"You dodge the {attacker.name}'s attack."]
     defense = 0 if attacker.has_trait("Sharp") else defender.defense
-    damage = max(1, attacker.atk - defense + random.randint(-1, 1))
+    base = max(attacker.atk - defense, attacker.atk // MIN_DAMAGE_DIVISOR)
+    damage = max(1, base + random.randint(-1, 1))
     critical = attacker.has_trait("Keen") and random.random() < CRITICAL_CHANCE
     if critical:
         damage *= 2
