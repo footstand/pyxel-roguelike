@@ -9,7 +9,9 @@ DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 CRITICAL_CHANCE = 0.2  # Keen
 DODGE_CHANCE = 0.2  # Dodge
 FURY_ATK = 3  # Fury
-REGEN_INTERVAL = 3  # Regen: このターン数ごとに 1 回復
+DRAIN_DIVISOR = 5  # Drain: 与えたダメージのこの割合 (1/5) だけ回復する
+DRAIN_MAX = 3  # Drain: 1回の攻撃で回復する量の上限
+REGEN_INTERVAL = 6  # Regen: このターン数ごとに 1 回復
 FEAST_HEAL = 3  # Feast
 
 # レベルアップで上がる能力値
@@ -155,25 +157,28 @@ def is_occupied(x, y, player, enemies):
     return any((e.x, e.y) == (x, y) for e in enemies)
 
 
-# name, char, color, hp, atk, def, exp, sight, 出現する最小フロア
+# name, char, color, hp, atk, def, exp, sight, 出現する最初と最後のフロア
+# (後半は弱い敵が出なくなり、強い敵の割合が増える)
 ENEMY_TYPES = [
-    ("Slime", "s", 11, 6, 3, 0, 2, 4, 1),
-    ("Bat", "b", 13, 5, 4, 0, 3, 6, 1),
-    ("Goblin", "g", 9, 12, 5, 1, 5, 6, 2),
-    ("Orc", "O", 8, 20, 7, 2, 10, 7, 4),
+    ("Slime", "s", 11, 6, 3, 0, 2, 4, 1, 5),
+    ("Bat", "b", 13, 5, 4, 0, 3, 6, 1, 6),
+    ("Goblin", "g", 9, 12, 5, 1, 5, 6, 2, 8),
+    ("Orc", "O", 8, 20, 7, 2, 10, 7, 4, 10),
+    ("Troll", "T", 3, 36, 8, 3, 16, 7, 6, 10),
+    ("Wraith", "W", 6, 26, 9, 1, 20, 9, 8, 10),
 ]
 
 
 def spawn_enemy(x, y, floor):
     """フロアに応じた敵を1体作る。深い階ほど少し強くなる."""
-    candidates = [t for t in ENEMY_TYPES if t[-1] <= floor]
-    name, char, color, hp, atk, defense, exp, sight, _ = random.choice(candidates)
+    candidates = [t for t in ENEMY_TYPES if t[-2] <= floor <= t[-1]]
+    name, char, color, hp, atk, defense, exp, sight, _, _ = random.choice(candidates)
     bonus = (floor - 1) // 2
     return Enemy(x, y, name, char, color, hp + bonus * 2, atk + bonus, defense, exp + bonus, sight)
 
 
 # 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
-BOSS_TYPE = ("Dragon", "D", 14, 90, 13, 4, 0, 10)
+BOSS_TYPE = ("Dragon", "D", 14, 120, 15, 4, 0, 10)
 
 
 def spawn_boss(x, y):
@@ -200,7 +205,7 @@ def attack(attacker, defender):
         hit = f"The {attacker.name} hits you for {damage}."
     messages = [f"Critical! {hit}" if critical else hit]
     if attacker.has_trait("Drain"):
-        healed = attacker.heal(max(1, damage // 3))
+        healed = attacker.heal(min(DRAIN_MAX, max(1, damage // DRAIN_DIVISOR)))
         if healed:
             messages.append(f"You drain {healed} HP.")
     if defender.has_trait("Spikes"):

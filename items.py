@@ -28,12 +28,12 @@ ITEM_DATA = {
 # 装備の特性: name -> (付く装備の種類, 説明)
 # 同じ部位の装備どうしを合成すると、後に選んだ方の特性が先に選んだ方へ移る
 TRAITS = {
-    "Drain": (WEAPON, "Heals 1/3 of the damage you deal."),
+    "Drain": (WEAPON, "Heals 1/5 of damage dealt (max 3)."),
     "Keen": (WEAPON, "1 in 5 hits deal double damage."),
     "Sharp": (WEAPON, "Your hits ignore enemy DEF."),
     "Fury": (WEAPON, "ATK +3 while HP is half or less."),
     "Spikes": (ARMOR, "Attackers take half the damage."),
-    "Regen": (ARMOR, "Heals 1 HP every 3 turns."),
+    "Regen": (ARMOR, "Heals 1 HP every 6 turns."),
     "Dodge": (ARMOR, "1 in 5 enemy attacks miss."),
     "Feast": (ARMOR, "Heals 3 HP per enemy defeated."),
 }
