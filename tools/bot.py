@@ -44,6 +44,7 @@ class Bot:
         self.last_floor = last_floor
         self.material = getattr(items_module, "MATERIAL", None)  # 素材がない古い版にも対応する
         self.ignored = []  # 自分で捨てたアイテム (拾いに行かない)
+        self.target = None  # 追いかけている敵 (見えなくなっても倒すまで追う)
         self.heals_used = 0
         self.at_last_floor = None  # 最深階に着いたときの能力値
         self.lowest_hp = {}  # 階 -> その階で一番減ったときの HP の割合
@@ -85,8 +86,11 @@ class Bot:
         if g.floor == self.last_floor:
             self.record_last_floor()
         goals = set()
+        target = None
         if self.style == "explore":
-            goals = {(e.x, e.y) for e in g.enemies if (e.x, e.y) in g.visible}
+            target = self.chase_target()
+            if target:
+                goals = {(target.x, target.y)}
         if not goals and g.floor == self.last_floor:
             goals = {(e.x, e.y) for e in g.enemies if e.is_boss}
         if not goals and not p.inventory.is_full:
@@ -100,6 +104,8 @@ class Bot:
                 return
             goals = {g.dungeon.stairs}
         step = self.next_step(goals)
+        if step is None and target:
+            self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
         if step is None or g.try_move(*step):
             g.end_player_turn()  # 行き先がなければその場で待つ
 
@@ -188,6 +194,19 @@ class Bot:
                     prev[nxt] = cur
                     queue.append(nxt)
         return None
+
+    def chase_target(self):
+        """追いかける敵。追っている敵が生きていればそのまま、いなければ見える敵から一番近いものを選ぶ.
+
+        見える敵だけを目標にすると、壁で見えたり見えなくなったりする所で
+        敵とアイテムの間を往復し続けることがあるので、一度選んだ敵は倒すまで追う。
+        """
+        g, p = self.g, self.g.player
+        if any(e is self.target for e in g.enemies):  # 階を移ると敵のリストが入れ替わるので、前の階の敵は外れる
+            return self.target
+        visible = [e for e in g.enemies if (e.x, e.y) in g.visible]
+        self.target = min(visible, key=lambda e: abs(e.x - p.x) + abs(e.y - p.y), default=None)
+        return self.target
 
     def unexplored(self):
         """まだ見ていない、歩けるマス."""
