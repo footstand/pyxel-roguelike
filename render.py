@@ -119,9 +119,11 @@ def draw_inventory(game, ui, writer):
         writer.draw(x + 38, row_y, label, 10 if is_first else 7)
         if item.traits:  # 特性は行の右側に並べる (効いていない特性は暗くする)
             off = inactive_traits(game.player, item)
+            # カーソル行は背景が色 1 で、色 5 だと溶け込むので灰色にする
+            off_color = 13 if i == ui.cursor else 5
             tx = x + w - 28 - writer.width(" ".join(item.traits))
             for trait in item.traits:
-                tx = writer.draw(tx, row_y, trait, 5 if trait in off else 6) + writer.width(" ")
+                tx = writer.draw(tx, row_y, trait, off_color if trait in off else 6) + writer.width(" ")
         if is_first:
             writer.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
     # 下の欄: 選んでいるアイテムの説明と特性 (合成中は1行目に合成の案内を出す)
