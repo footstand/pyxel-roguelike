@@ -45,6 +45,10 @@ TRAITS = {
     "Feast": (ARMOR, "Heals 3 HP per enemy defeated."),
 }
 MAX_TRAITS = 3  # 1つの装備に付けられる特性の数
+# 回復系の特性。1つの装備に1つまでしか付けられず、武器と防具を合わせても1つしか効かない
+HEALING_TRAITS = ("Drain", "Regen", "Feast")
+# 装備している間のターン数で消える特性: name -> 付いたときの残りターン数
+TRAIT_TURNS = {"Regen": 150}
 
 # 素材と装備を合成したときに付く特性 (回復系の Regen と Drain は後半の敵の素材だけ)
 MATERIAL_TRAITS = {
@@ -80,12 +84,33 @@ class Item:
         self.value = value  # 回復量・上昇量など、種類ごとの効果の大きさ
         self.plus = 0  # 合成で強化された量 (装備のみ)
         self.traits = []  # 特性の名前 (装備のみ。TRAITS を参照)
+        self.trait_turns = {}  # TRAIT_TURNS にある特性の残りターン数
         self.x = 0  # 床に落ちているときの位置
         self.y = 0
 
     @property
     def name(self):
         return f"{self.base_name}+{self.plus}" if self.plus else self.base_name
+
+    def set_traits(self, traits, *sources):
+        """特性を traits に置き換える。残りターン数は、自分か sources に付いていた分を引き継ぐ."""
+        turns = {}
+        for trait in traits:
+            if trait in TRAIT_TURNS:
+                owners = [i for i in (self, *sources) if trait in i.trait_turns]
+                turns[trait] = owners[0].trait_turns[trait] if owners else TRAIT_TURNS[trait]
+        self.traits = list(traits)
+        self.trait_turns = turns
+
+    def wear_trait(self, trait):
+        """ターン数で消える特性の残りを1減らす。消えたら True を返す."""
+        if trait not in self.trait_turns:
+            return False
+        self.trait_turns[trait] -= 1
+        if self.trait_turns[trait] > 0:
+            return False
+        self.set_traits([t for t in self.traits if t != trait])
+        return True
 
     @property
     def is_equipment(self):
@@ -108,6 +133,11 @@ class Item:
         return f"Armor. DEF +{self.value} while equipped."
 
 
+def healing_trait(item):
+    """装備に付いている回復系の特性 (なければ None)."""
+    return next((t for t in item.traits if t in HEALING_TRAITS), None)
+
+
 def equipment_label(kind):
     """メッセージで使う部位の呼び方 ("a weapon" / "armor")."""
     return "a weapon" if kind == WEAPON else "armor"
@@ -125,7 +155,7 @@ def random_item(floor):
     name = random.choices(candidates, weights)[0][0]
     item = make_item(name)
     if item.is_equipment and random.random() < TRAIT_CHANCE:
-        item.traits.append(random.choice(traits_for(item.kind)))
+        item.set_traits([random.choice(traits_for(item.kind))])
     return item
 
 

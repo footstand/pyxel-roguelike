@@ -3,12 +3,14 @@ from items import (
     ARMOR,
     ATK_UP,
     DEF_UP,
+    HEALING_TRAITS,
     MATERIAL,
     MATERIAL_TRAITS,
     MAX_TRAITS,
     TRAITS,
     WEAPON,
     equipment_label,
+    healing_trait,
     make_item,
     remove_item,
 )
@@ -49,7 +51,8 @@ def combine(player, first, second, discard=None):
         gain = max(1, second.value // 2)
         _upgrade(first, gain)
         new_traits = [t for t in traits if t not in first.traits]
-        first.traits = traits
+        lost = [t for t in second.traits if t not in traits and t != discard]
+        first.set_traits(traits, second)
         # 消える second を装備していたら、強化した first に持ち替える
         slot = "weapon" if first.kind == WEAPON else "armor"
         if getattr(player, slot) is second:
@@ -58,6 +61,8 @@ def combine(player, first, second, discard=None):
         message = f"You forge the {first.name}! (+{gain})"
         if new_traits:
             message += f" Gains {', '.join(new_traits)}."
+        if lost:  # 回復系が2つになるため引き継げなかった特性
+            message += f" {', '.join(lost)} is lost (1 healing trait max)."
         return message, True
 
     for equipment, herb in ((first, second), (second, first)):
@@ -93,6 +98,8 @@ def _apply_material(player, equipment, material, discard):
         return f"The {material.name} only works on {equipment_label(TRAITS[trait][0])}.", False
     if trait in equipment.traits:
         return f"The {equipment.name} already has {trait}.", False
+    if not _can_add(equipment.traits, trait):
+        return f"The {equipment.name} already has {healing_trait(equipment)} (1 healing trait max).", False
     if discard == trait:
         return f"You keep the {equipment.name} as it is.", False
     traits = equipment.traits + [trait]
@@ -100,14 +107,26 @@ def _apply_material(player, equipment, material, discard):
         traits.remove(discard)
     if len(traits) > MAX_TRAITS:
         return "Choose a trait to discard.", False
-    equipment.traits = traits
+    equipment.set_traits(traits)
     remove_item(player, material)
     return f"The {equipment.name} gains {trait}!", True
 
 
 def merged_traits(first, second):
-    """同じ部位の装備どうしを合成したときの特性 (first の特性のあとに second の新しい特性)."""
-    return first.traits + [t for t in second.traits if t not in first.traits]
+    """同じ部位の装備どうしを合成したときの特性 (first の特性のあとに second の新しい特性).
+
+    回復系の特性は1つまでなので、first にすでにあれば second の回復系は引き継がない。
+    """
+    traits = list(first.traits)
+    for trait in second.traits:
+        if trait not in traits and _can_add(traits, trait):
+            traits.append(trait)
+    return traits
+
+
+def _can_add(traits, trait):
+    """回復系の特性は1つの装備に1つまで."""
+    return trait not in HEALING_TRAITS or not any(t in HEALING_TRAITS for t in traits)
 
 
 def traits_over_limit(first, second):
@@ -132,6 +151,8 @@ def _traits_with_material(equipment, material):
         return None
     trait = MATERIAL_TRAITS[material.base_name]
     if TRAITS[trait][0] != equipment.kind or trait in equipment.traits:
+        return None
+    if not _can_add(equipment.traits, trait):
         return None
     return equipment.traits + [trait]
 

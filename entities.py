@@ -1,7 +1,7 @@
 """プレイヤー・敵・戦闘."""
 import random
 
-from items import Inventory
+from items import HEALING_TRAITS, Inventory
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
@@ -104,18 +104,35 @@ class Player(Entity):
         return self.base_defense + (self.armor.value if self.armor else 0)
 
     def has_trait(self, name):
-        """装備中の武器か防具にその特性が付いているか."""
-        return any(item and name in item.traits for item in (self.weapon, self.armor))
+        """装備中の武器か防具のその特性が効いているか."""
+        return name in self.active_traits()
+
+    def active_traits(self):
+        """効いている特性のリスト。回復系は1つだけ効く (武器と防具の両方にあれば武器の方)."""
+        traits = []
+        for item in (self.weapon, self.armor):
+            for trait in item.traits if item else []:
+                if trait in HEALING_TRAITS and any(t in HEALING_TRAITS for t in traits):
+                    continue
+                traits.append(trait)
+        return traits
 
     def regenerate(self):
-        """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する."""
+        """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する.
+
+        Regen は効いている間のターン数で消える (歩き回って何度でも全回復できないように)。
+        消えたらログ用のメッセージを返す (なければ None)。
+        """
         if not self.has_trait("Regen"):
             self.regen_turns = 0
-            return
+            return None
         self.regen_turns += 1
         if self.regen_turns >= REGEN_INTERVAL:
             self.regen_turns = 0
             self.heal(1)
+        if self.armor.wear_trait("Regen"):
+            return f"The Regen on your {self.armor.name} wears off."
+        return None
 
 
 class Enemy(Entity):

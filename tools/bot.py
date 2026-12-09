@@ -5,11 +5,16 @@
     uv run tools/bot.py --runs 100 --seed 2
     uv run tools/bot.py --set game.DROP_CHANCE=0  # 設定値を差し替えて比べる
     uv run tools/bot.py --game DIR               # 別のフォルダにあるゲーム (古いコミットなど) を遊ぶ
+    uv run tools/bot.py --style rush             # 敵を追わず、アイテムを拾ったら階段へ向かう
+
+遊び方 (--style):
+    explore (標準): 見える敵を追いかけて倒し、フロアを歩き回ってから階段へ向かう。人の遊び方に近い
+    rush: 床のアイテムを拾ったら階段へ向かい、出会った敵だけ倒す
 
 --set は "モジュール.名前=値" の形。from ... import で読み込まれた値は、
 使う側のモジュールで差し替える (例: DROP_CHANCE は game.DROP_CHANCE)。
 
-ボットはマップ全体が見えていて床のアイテムを全部拾うので、人より強めに出る。
+ボットはアイテムの場所を最初から知っているなど人と同じではないので、
 数字そのものより、設定を変えたときの差を見るのに使う。
 """
 import argparse
@@ -25,20 +30,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 捨てる特性を選ぶときの優先度 (前ほど残す)
 TRAIT_RANK = ["Drain", "Regen", "Keen", "Sharp", "Fury", "Spikes", "Dodge", "Feast"]
 HEAL_AT = 0.4  # HP がこの割合以下になったら回復アイテムを使う
+MID_FLOORS = range(4, 10)  # 中盤として HP の減り方を記録する階
 MAX_ACTIONS = 30000  # 1回のプレイで行動する上限 (動けなくなったとき用)
 
 
 class Bot:
     """1回のプレイ分の判断をする."""
 
-    def __init__(self, game, items_module, last_floor):
+    def __init__(self, game, items_module, last_floor, style="explore"):
         self.g = game
+        self.style = style
         self.I = items_module
         self.last_floor = last_floor
         self.material = getattr(items_module, "MATERIAL", None)  # 素材がない古い版にも対応する
         self.ignored = []  # 自分で捨てたアイテム (拾いに行かない)
         self.heals_used = 0
         self.at_last_floor = None  # 最深階に着いたときの能力値
+        self.lowest_hp = {}  # 階 -> その階で一番減ったときの HP の割合
 
     # --- 1ターンの行動 ---
     def play(self):
@@ -46,6 +54,9 @@ class Bot:
         for _ in range(MAX_ACTIONS):
             if g.game_over or g.victory:
                 return
+            p = g.player
+            ratio = p.hp / p.max_hp
+            self.lowest_hp[g.floor] = min(ratio, self.lowest_hp.get(g.floor, ratio))
             if self.inventory_action():
                 g.end_player_turn()
             elif self.attack():
@@ -65,15 +76,23 @@ class Bot:
         return True
 
     def move(self):
-        """アイテム → 階段 (最深階ではボス) の順に向かって1歩進む."""
+        """目標に向かって1歩進む.
+
+        explore: 見える敵 → アイテム → まだ見ていない所 → 階段 (最深階ではボス)
+        rush: アイテム → 階段 (最深階ではボス)
+        """
         g, p = self.g, self.g.player
         if g.floor == self.last_floor:
             self.record_last_floor()
+        goals = set()
+        if self.style == "explore":
+            goals = {(e.x, e.y) for e in g.enemies if (e.x, e.y) in g.visible}
+        if not goals and g.floor == self.last_floor:
             goals = {(e.x, e.y) for e in g.enemies if e.is_boss}
-        elif not p.inventory.is_full:
+        if not goals and not p.inventory.is_full:
             goals = {(i.x, i.y) for i in g.floor_items if not any(i is x for x in self.ignored)}
-        else:
-            goals = set()
+        if not goals and self.style == "explore":
+            goals = self.unexplored()
         goals.discard((p.x, p.y))
         if not goals and g.dungeon.stairs:
             if (p.x, p.y) == g.dungeon.stairs:
@@ -170,6 +189,16 @@ class Bot:
                     queue.append(nxt)
         return None
 
+    def unexplored(self):
+        """まだ見ていない、歩けるマス."""
+        d = self.g.dungeon
+        return {
+            (x, y)
+            for y in range(d.height)
+            for x in range(d.width)
+            if d.is_walkable(x, y) and (x, y) not in d.explored
+        }
+
     def record_last_floor(self):
         if self.at_last_floor is None:
             p = self.g.player
@@ -189,6 +218,7 @@ def main():
     parser.add_argument("--runs", type=int, default=300)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--game", default=ROOT, help="遊ぶゲームのフォルダ")
+    parser.add_argument("--style", choices=["explore", "rush"], default="explore", help="遊び方")
     parser.add_argument("--set", action="append", default=[], metavar="MODULE.NAME=VALUE")
     args = parser.parse_args()
 
@@ -204,10 +234,12 @@ def main():
     clear_hp = []
     deaths = Counter()
     arrivals = []
+    mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
     for _ in range(args.runs):
-        bot = Bot(Game(), items, LAST_FLOOR)
+        bot = Bot(Game(), items, LAST_FLOOR, args.style)
         bot.play()
         g = bot.g
+        mid_lowest += [ratio for floor, ratio in bot.lowest_hp.items() if floor in MID_FLOORS]
         heals_used += bot.heals_used
         heals_left += sum(1 for i in g.player.inventory.items if i.kind == items.HEAL)
         if bot.at_last_floor:
@@ -223,6 +255,9 @@ def main():
     n = args.runs
     print(f"clear {clears / n:.0%}  heals used/run {heals_used / n:.1f}  heals left/run {heals_left / n:.1f}  "
           f"HP at clear {sum(clear_hp) / max(1, len(clear_hp)):.0%}")
+    if mid_lowest:
+        print(f"lowest HP on floors {MID_FLOORS.start}-{MID_FLOORS.stop - 1}: "
+              f"avg {sum(mid_lowest) / len(mid_lowest):.0%}")
     if arrivals:
         avg = [sum(col) / len(arrivals) for col in zip(*arrivals)]
         print(f"at floor {LAST_FLOOR} ({len(arrivals)} runs): LV {avg[0]:.1f}  ATK {avg[1]:.1f}  "

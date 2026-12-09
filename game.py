@@ -86,9 +86,11 @@ class Game:
     def end_player_turn(self):
         """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する."""
         self.enemy_turn()
-        if not self.game_over:
-            self.player.regenerate()
         self.update_fov()
+        if not self.game_over:
+            message = self.player.regenerate()
+            if message:
+                self.log(message)
 
     def enemy_turn(self):
         for enemy in list(self.enemies):  # 防具の Spikes で倒れた敵はリストから消える

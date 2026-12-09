@@ -117,9 +117,11 @@ def draw_inventory(game, ui, writer):
         label = item.name + (" (E)" if is_equipped(game.player, item) else "")
         is_first = item is ui.combine_first
         writer.draw(x + 38, row_y, label, 10 if is_first else 7)
-        if item.traits:  # 特性は行の右側に並べる
-            traits = " ".join(item.traits)
-            writer.draw(x + w - 28 - writer.width(traits), row_y, traits, 6)
+        if item.traits:  # 特性は行の右側に並べる (効いていない特性は暗くする)
+            off = inactive_traits(game.player, item)
+            tx = x + w - 28 - writer.width(" ".join(item.traits))
+            for trait in item.traits:
+                tx = writer.draw(tx, row_y, trait, 5 if trait in off else 6) + writer.width(" ")
         if is_first:
             writer.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
     # 下の欄: 選んでいるアイテムの説明と特性 (合成中は1行目に合成の案内を出す)
@@ -134,12 +136,28 @@ def draw_inventory(game, ui, writer):
     elif inventory.items:
         writer.draw(x + 10, y + h - 82, inventory.items[ui.cursor].describe(), 6)
     if inventory.items:
-        for i, trait in enumerate(inventory.items[ui.cursor].traits):
-            writer.draw(x + 10, y + h - 68 + i * LINE_H, f"{trait}: {TRAITS[trait][1]}", 13)
+        item = inventory.items[ui.cursor]
+        off = inactive_traits(game.player, item)
+        for i, trait in enumerate(item.traits):
+            if trait in off:
+                text, color = f"{trait} (off): Only 1 healing trait works.", 5
+            else:
+                text, color = f"{trait}: {TRAITS[trait][1]}", 13
+                if trait in item.trait_turns:  # ターン数で消える特性は残りも出す
+                    text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
+            writer.draw(x + 10, y + h - 68 + i * LINE_H, text, color)
     if ui.combine_first:
         writer.draw(x + 10, y + h - 20, "C:combine  I:cancel", 13)
     else:
         writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
+
+
+def inactive_traits(player, item):
+    """装備中のアイテムで、回復系が重なって効いていない特性のリスト."""
+    if not is_equipped(player, item):
+        return []
+    active = player.active_traits()
+    return [t for t in item.traits if t not in active]
 
 
 def draw_trait_choice(ui, writer):
