@@ -5,7 +5,7 @@ from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
 from dungeon import STAIRS, WALL
 from entities import exp_for_level
-from items import is_equipped
+from items import MAX_TRAITS, TRAITS, is_equipped
 
 
 def draw(game, ui, writer):
@@ -117,16 +117,65 @@ def draw_inventory(game, ui, writer):
         label = item.name + (" (E)" if is_equipped(game.player, item) else "")
         is_first = item is ui.combine_first
         writer.draw(x + 38, row_y, label, 10 if is_first else 7)
+        if item.traits:  # 特性は行の右側に並べる (効いていない特性は暗くする)
+            off = inactive_traits(game.player, item)
+            tx = x + w - 28 - writer.width(" ".join(item.traits))
+            for trait in item.traits:
+                tx = writer.draw(tx, row_y, trait, 5 if trait in off else 6) + writer.width(" ")
         if is_first:
             writer.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
-    pyxel.line(x + 4, y + h - 44, x + w - 5, y + h - 44, 5)
-    if ui.combine_first:
-        writer.draw(x + 10, y + h - 38, f"Combine {ui.combine_first.name} with?", 10)
-        writer.draw(x + 10, y + h - 20, "C:combine  I:cancel", 13)
+    # 下の欄: 選んでいるアイテムの説明と特性 (合成中は1行目に合成の案内を出す)
+    pyxel.line(x + 4, y + h - 88, x + w - 5, y + h - 88, 5)
+    if ui.trait_choice:  # 捨てる特性を選んでいる間は、その特性の説明を出す
+        trait = ui.trait_choice[2][ui.trait_cursor]
+        writer.draw(x + 10, y + h - 82, f"{trait}: {TRAITS[trait][1]}", 6)
+        draw_trait_choice(ui, writer)
         return
+    if ui.combine_first:
+        writer.draw(x + 10, y + h - 82, f"Combine {ui.combine_first.name} with?", 10)
+    elif inventory.items:
+        writer.draw(x + 10, y + h - 82, inventory.items[ui.cursor].describe(), 6)
     if inventory.items:
-        writer.draw(x + 10, y + h - 38, inventory.items[ui.cursor].describe(), 6)
-    writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
+        item = inventory.items[ui.cursor]
+        off = inactive_traits(game.player, item)
+        for i, trait in enumerate(item.traits):
+            if trait in off:
+                text, color = f"{trait} (off): Only 1 healing trait works.", 5
+            else:
+                text, color = f"{trait}: {TRAITS[trait][1]}", 13
+                if trait in item.trait_turns:  # ターン数で消える特性は残りも出す
+                    text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
+            writer.draw(x + 10, y + h - 68 + i * LINE_H, text, color)
+    if ui.combine_first:
+        writer.draw(x + 10, y + h - 20, "C:combine  I:cancel", 13)
+    else:
+        writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
+
+
+def inactive_traits(player, item):
+    """装備中のアイテムで、回復系が重なって効いていない特性のリスト."""
+    if not is_equipped(player, item):
+        return []
+    active = player.active_traits()
+    return [t for t in item.traits if t not in active]
+
+
+def draw_trait_choice(ui, writer):
+    """合成で特性が枠からあふれたとき、捨てる特性を選ぶ小さなウィンドウ."""
+    traits = ui.trait_choice[2]
+    w, h = 240, 64 + len(traits) * LINE_H
+    x, y = (SCREEN_W - w) // 2, 67  # アイテムの行の境目に合わせ、下の説明欄には重ねない
+    pyxel.rect(x, y, w, h, 0)
+    pyxel.rectb(x, y, w, h, 10)
+    writer.draw(x + 10, y + 8, f"Too many traits (max {MAX_TRAITS}).", 10)
+    writer.draw(x + 10, y + 8 + LINE_H, "Choose one to discard.", 7)
+    for i, trait in enumerate(traits):
+        row_y = y + 12 + (i + 2) * LINE_H
+        if i == ui.trait_cursor:
+            pyxel.rect(x + 3, row_y - 1, w - 6, LINE_H, 1)
+            writer.draw(x + 10, row_y, ">", 10)
+        writer.draw(x + 24, row_y, trait, 7)
+    writer.draw(x + 10, y + h - 18, "ENTER:discard  I:cancel", 13)
 
 
 def draw_help(writer):

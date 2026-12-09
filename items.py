@@ -8,6 +8,7 @@ DEF_UP = "def_up"  # 防御力が永続的に上がる
 MAX_HP_UP = "max_hp_up"  # 最大 HP が永続的に上がる
 WEAPON = "weapon"  # 装備すると攻撃力が上がる
 ARMOR = "armor"  # 装備すると防御力が上がる
+MATERIAL = "material"  # 敵が落とす素材。装備と合成すると特性が付く
 
 FULL_HEAL = 999
 
@@ -23,10 +24,45 @@ ITEM_DATA = {
     "Sword": (")", 7, WEAPON, 4),
     "Leather": ("[", 4, ARMOR, 1),
     "Chain Mail": ("[", 13, ARMOR, 3),
+    "Slime Gel": ("*", 11, MATERIAL, 0),
+    "Bat Wing": ("*", 13, MATERIAL, 0),
+    "Goblin Fang": ("*", 9, MATERIAL, 0),
+    "Orc Tusk": ("*", 8, MATERIAL, 0),
+    "Troll Blood": ("*", 3, MATERIAL, 0),
+    "Wraith Dust": ("*", 6, MATERIAL, 0),
 }
 
+# 装備の特性: name -> (付く装備の種類, 説明)
+# 同じ部位の装備どうしを合成すると、後に選んだ方の特性が先に選んだ方へ移る
+TRAITS = {
+    "Drain": (WEAPON, "Heals 1/5 of damage dealt (max 3)."),
+    "Keen": (WEAPON, "1 in 5 hits deal double damage."),
+    "Sharp": (WEAPON, "Your hits ignore enemy DEF."),
+    "Fury": (WEAPON, "ATK +3 while HP is half or less."),
+    "Spikes": (ARMOR, "Attackers take half the damage."),
+    "Regen": (ARMOR, "Heals 1 HP every 6 turns."),
+    "Dodge": (ARMOR, "1 in 5 enemy attacks miss."),
+    "Feast": (ARMOR, "Heals 3 HP per enemy defeated."),
+}
+MAX_TRAITS = 3  # 1つの装備に付けられる特性の数
+# 回復系の特性。1つの装備に1つまでしか付けられず、武器と防具を合わせても1つしか効かない
+HEALING_TRAITS = ("Drain", "Regen", "Feast")
+# 装備している間のターン数で消える特性: name -> 付いたときの残りターン数
+TRAIT_TURNS = {"Regen": 150}
+
+# 素材と装備を合成したときに付く特性 (回復系の Regen と Drain は後半の敵の素材だけ)
+MATERIAL_TRAITS = {
+    "Slime Gel": "Spikes",
+    "Bat Wing": "Dodge",
+    "Goblin Fang": "Keen",
+    "Orc Tusk": "Fury",
+    "Troll Blood": "Regen",
+    "Wraith Dust": "Drain",
+}
+TRAIT_CHANCE = 0.3  # 床に落ちる装備に特性が1つ付く確率
+
 # 床に落ちるアイテム: name, 出現する最小フロア, 出やすさ
-# (Hi-Potion と Life Herb は合成でしか作れない)
+# (Hi-Potion と Life Herb は合成でしか作れない。素材は敵が落とす)
 SPAWN_TABLE = [
     ("Potion", 1, 6),
     ("Elixir", 3, 1),
@@ -47,12 +83,34 @@ class Item:
         self.kind = kind
         self.value = value  # 回復量・上昇量など、種類ごとの効果の大きさ
         self.plus = 0  # 合成で強化された量 (装備のみ)
+        self.traits = []  # 特性の名前 (装備のみ。TRAITS を参照)
+        self.trait_turns = {}  # TRAIT_TURNS にある特性の残りターン数
         self.x = 0  # 床に落ちているときの位置
         self.y = 0
 
     @property
     def name(self):
         return f"{self.base_name}+{self.plus}" if self.plus else self.base_name
+
+    def set_traits(self, traits, *sources):
+        """特性を traits に置き換える。残りターン数は、自分か sources に付いていた分を引き継ぐ."""
+        turns = {}
+        for trait in traits:
+            if trait in TRAIT_TURNS:
+                owners = [i for i in (self, *sources) if trait in i.trait_turns]
+                turns[trait] = owners[0].trait_turns[trait] if owners else TRAIT_TURNS[trait]
+        self.traits = list(traits)
+        self.trait_turns = turns
+
+    def wear_trait(self, trait):
+        """ターン数で消える特性の残りを1減らす。消えたら True を返す."""
+        if trait not in self.trait_turns:
+            return False
+        self.trait_turns[trait] -= 1
+        if self.trait_turns[trait] > 0:
+            return False
+        self.set_traits([t for t in self.traits if t != trait])
+        return True
 
     @property
     def is_equipment(self):
@@ -69,7 +127,20 @@ class Item:
             return f"Raises max HP by {self.value} forever."
         if self.kind == WEAPON:
             return f"Weapon. ATK +{self.value} while equipped."
+        if self.kind == MATERIAL:
+            trait = MATERIAL_TRAITS[self.base_name]
+            return f"Material. Adds {trait} to {equipment_label(TRAITS[trait][0])}."
         return f"Armor. DEF +{self.value} while equipped."
+
+
+def healing_trait(item):
+    """装備に付いている回復系の特性 (なければ None)."""
+    return next((t for t in item.traits if t in HEALING_TRAITS), None)
+
+
+def equipment_label(kind):
+    """メッセージで使う部位の呼び方 ("a weapon" / "armor")."""
+    return "a weapon" if kind == WEAPON else "armor"
 
 
 def make_item(name):
@@ -82,7 +153,15 @@ def random_item(floor):
     candidates = [entry for entry in SPAWN_TABLE if entry[1] <= floor]
     weights = [entry[2] for entry in candidates]
     name = random.choices(candidates, weights)[0][0]
-    return make_item(name)
+    item = make_item(name)
+    if item.is_equipment and random.random() < TRAIT_CHANCE:
+        item.set_traits([random.choice(traits_for(item.kind))])
+    return item
+
+
+def traits_for(kind):
+    """その種類の装備に付く特性の名前のリスト."""
+    return [name for name, (trait_kind, _) in TRAITS.items() if trait_kind == kind]
 
 
 class Inventory:
@@ -111,6 +190,8 @@ def is_equipped(player, item):
 
 def use_item(player, item):
     """アイテムを使う/装備する。(ログ用メッセージ, ターンを消費したか) を返す."""
+    if item.kind == MATERIAL:
+        return f"Combine the {item.name} with equipment to use it.", False
     if item.kind == HEAL:
         if player.hp >= player.max_hp:
             return "Your HP is already full.", False

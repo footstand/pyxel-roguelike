@@ -92,6 +92,11 @@ def handle_inventory_input(game, ui):
 
     使う・捨てる・合成でターンを消費したら、インベントリを閉じる。
     """
+    if ui.trait_choice:
+        acted = handle_trait_choice_input(game, ui)
+        if acted:
+            ui.close_inventory()
+        return acted
     if pyxel.btnp(pyxel.KEY_I) or pyxel.btnp(pyxel.KEY_BACKSPACE):
         if ui.combine_first:
             ui.combine_first = None  # 合成の選択だけ取り消す
@@ -127,4 +132,24 @@ def select_for_combine(game, ui, item):
         ui.combine_first = None  # 同じものをもう一度選んだら取り消し
         return False
     first, ui.combine_first = ui.combine_first, None
+    traits = game.traits_over_limit(first, item)
+    if traits:
+        ui.start_trait_choice(first, item, traits)  # 捨てる特性を選んでから合成する
+        return False
     return game.combine(first, item)
+
+
+def handle_trait_choice_input(game, ui):
+    """捨てる特性を選ぶ画面の入力。選んで合成したら True を返す."""
+    first, second, traits = ui.trait_choice
+    if pyxel.btnp(pyxel.KEY_I) or pyxel.btnp(pyxel.KEY_BACKSPACE):
+        ui.cancel_trait_choice()  # 合成をやめて、インベントリに戻る
+        return False
+    if pyxel.btnp(pyxel.KEY_UP, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_W, hold=10, repeat=4):
+        ui.trait_cursor = (ui.trait_cursor - 1) % len(traits)
+    if pyxel.btnp(pyxel.KEY_DOWN, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_S, hold=10, repeat=4):
+        ui.trait_cursor = (ui.trait_cursor + 1) % len(traits)
+    if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_Z) or pyxel.btnp(pyxel.KEY_C):
+        ui.cancel_trait_choice()  # 合成できなかったとき (素材の特性を捨てたときなど) も画面を閉じる
+        return game.combine(first, second, discard=traits[ui.trait_cursor])
+    return False

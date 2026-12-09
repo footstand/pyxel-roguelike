@@ -1,9 +1,21 @@
 """プレイヤー・敵・戦闘."""
 import random
 
-from items import Inventory
+from items import HEALING_TRAITS, Inventory
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+
+# DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/4) のダメージは受ける
+MIN_DAMAGE_DIVISOR = 4
+
+# 装備の特性の強さ
+CRITICAL_CHANCE = 0.2  # Keen
+DODGE_CHANCE = 0.2  # Dodge
+FURY_ATK = 3  # Fury
+DRAIN_DIVISOR = 5  # Drain: 与えたダメージのこの割合 (1/5) だけ回復する
+DRAIN_MAX = 3  # Drain: 1回の攻撃で回復する量の上限
+REGEN_INTERVAL = 6  # Regen: このターン数ごとに 1 回復
+FEAST_HEAL = 3  # Feast
 
 # レベルアップで上がる能力値
 LEVEL_UP_HP = 5
@@ -43,6 +55,15 @@ class Entity:
     def take_damage(self, amount):
         self.hp = max(0, self.hp - amount)
 
+    def heal(self, amount):
+        """HP を回復し、実際に回復した量を返す."""
+        amount = min(amount, self.max_hp - self.hp)
+        self.hp += amount
+        return amount
+
+    def has_trait(self, name):
+        return False  # 特性は装備に付くので、装備のない敵は持たない
+
 
 class Player(Entity):
     def __init__(self, x=0, y=0):
@@ -53,6 +74,7 @@ class Player(Entity):
         self.inventory = Inventory()
         self.weapon = None
         self.armor = None
+        self.regen_turns = 0  # Regen で回復するまでの経過ターン
 
     def gain_exp(self, amount):
         """経験値を足す。レベルが上がったら上がった後のレベルのリストを返す."""
@@ -72,11 +94,45 @@ class Player(Entity):
     # 装備中の武器・防具のぶんを足した値
     @property
     def atk(self):
-        return self.base_atk + (self.weapon.value if self.weapon else 0)
+        atk = self.base_atk + (self.weapon.value if self.weapon else 0)
+        if self.has_trait("Fury") and self.hp * 2 <= self.max_hp:
+            atk += FURY_ATK
+        return atk
 
     @property
     def defense(self):
         return self.base_defense + (self.armor.value if self.armor else 0)
+
+    def has_trait(self, name):
+        """装備中の武器か防具のその特性が効いているか."""
+        return name in self.active_traits()
+
+    def active_traits(self):
+        """効いている特性のリスト。回復系は1つだけ効く (武器と防具の両方にあれば武器の方)."""
+        traits = []
+        for item in (self.weapon, self.armor):
+            for trait in item.traits if item else []:
+                if trait in HEALING_TRAITS and any(t in HEALING_TRAITS for t in traits):
+                    continue
+                traits.append(trait)
+        return traits
+
+    def regenerate(self):
+        """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する.
+
+        Regen は効いている間のターン数で消える (歩き回って何度でも全回復できないように)。
+        消えたらログ用のメッセージを返す (なければ None)。
+        """
+        if not self.has_trait("Regen"):
+            self.regen_turns = 0
+            return None
+        self.regen_turns += 1
+        if self.regen_turns >= REGEN_INTERVAL:
+            self.regen_turns = 0
+            self.heal(1)
+        if self.armor.wear_trait("Regen"):
+            return f"The Regen on your {self.armor.name} wears off."
+        return None
 
 
 class Enemy(Entity):
@@ -87,7 +143,7 @@ class Enemy(Entity):
         self.is_boss = is_boss  # 倒すとゲームクリア
 
     def act(self, player, dungeon, enemies):
-        """1ターン分行動する。ログに出すメッセージを返す (なければ None)."""
+        """1ターン分行動する。ログに出すメッセージのリストを返す."""
         dx = player.x - self.x
         dy = player.y - self.y
         distance = abs(dx) + abs(dy)
@@ -102,7 +158,7 @@ class Enemy(Entity):
             if dungeon.is_walkable(nx, ny) and not is_occupied(nx, ny, player, enemies):
                 self.x, self.y = nx, ny
                 break
-        return None
+        return []
 
 
 def _steps_toward(dx, dy):
@@ -121,25 +177,40 @@ def is_occupied(x, y, player, enemies):
     return any((e.x, e.y) == (x, y) for e in enemies)
 
 
-# name, char, color, hp, atk, def, exp, sight, 出現する最小フロア
+# name, char, color, hp, atk, def, exp, sight, 出現する最初と最後のフロア
+# (後半は弱い敵が出なくなり、強い敵の割合が増える)
 ENEMY_TYPES = [
-    ("Slime", "s", 11, 6, 3, 0, 2, 4, 1),
-    ("Bat", "b", 13, 5, 4, 0, 3, 6, 1),
-    ("Goblin", "g", 9, 12, 5, 1, 5, 6, 2),
-    ("Orc", "O", 8, 20, 7, 2, 10, 7, 4),
+    ("Slime", "s", 11, 6, 3, 0, 2, 4, 1, 5),
+    ("Bat", "b", 13, 5, 4, 0, 3, 6, 1, 6),
+    ("Goblin", "g", 9, 12, 5, 1, 5, 6, 2, 8),
+    ("Orc", "O", 8, 20, 7, 2, 10, 7, 4, 10),
+    ("Troll", "T", 3, 36, 9, 3, 16, 7, 6, 10),
+    ("Wraith", "W", 6, 26, 11, 1, 20, 9, 8, 10),
 ]
 
 
 def spawn_enemy(x, y, floor):
     """フロアに応じた敵を1体作る。深い階ほど少し強くなる."""
-    candidates = [t for t in ENEMY_TYPES if t[-1] <= floor]
-    name, char, color, hp, atk, defense, exp, sight, _ = random.choice(candidates)
+    candidates = [t for t in ENEMY_TYPES if t[-2] <= floor <= t[-1]]
+    name, char, color, hp, atk, defense, exp, sight, _, _ = random.choice(candidates)
     bonus = (floor - 1) // 2
     return Enemy(x, y, name, char, color, hp + bonus * 2, atk + bonus, defense, exp + bonus, sight)
 
 
+# 敵が倒されたときに落とす素材 (ボスは落とさない)
+ENEMY_DROPS = {
+    "Slime": "Slime Gel",
+    "Bat": "Bat Wing",
+    "Goblin": "Goblin Fang",
+    "Orc": "Orc Tusk",
+    "Troll": "Troll Blood",
+    "Wraith": "Wraith Dust",
+}
+DROP_CHANCE = 0.1
+
+
 # 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
-BOSS_TYPE = ("Dragon", "D", 14, 90, 13, 4, 0, 10)
+BOSS_TYPE = ("Dragon", "D", 14, 200, 24, 4, 0, 10)
 
 
 def spawn_boss(x, y):
@@ -147,9 +218,31 @@ def spawn_boss(x, y):
 
 
 def attack(attacker, defender):
-    """攻撃を1回行い、ログ用のメッセージを返す."""
-    damage = max(1, attacker.atk - defender.defense + random.randint(-1, 1))
+    """攻撃を1回行い、ログ用のメッセージのリストを返す.
+
+    装備の特性 (Dodge, Sharp, Keen, Drain, Spikes) もここで効く。
+    """
+    by_player = isinstance(attacker, Player)
+    if defender.has_trait("Dodge") and random.random() < DODGE_CHANCE:
+        return [f"You dodge the {attacker.name}'s attack."]
+    defense = 0 if attacker.has_trait("Sharp") else defender.defense
+    base = max(attacker.atk - defense, attacker.atk // MIN_DAMAGE_DIVISOR)
+    damage = max(1, base + random.randint(-1, 1))
+    critical = attacker.has_trait("Keen") and random.random() < CRITICAL_CHANCE
+    if critical:
+        damage *= 2
     defender.take_damage(damage)
-    if isinstance(attacker, Player):
-        return f"You hit the {defender.name} for {damage}."
-    return f"The {attacker.name} hits you for {damage}."
+    if by_player:
+        hit = f"You hit the {defender.name} for {damage}."
+    else:
+        hit = f"The {attacker.name} hits you for {damage}."
+    messages = [f"Critical! {hit}" if critical else hit]
+    if attacker.has_trait("Drain"):
+        healed = attacker.heal(min(DRAIN_MAX, max(1, damage // DRAIN_DIVISOR)))
+        if healed:
+            messages.append(f"You drain {healed} HP.")
+    if defender.has_trait("Spikes"):
+        spike = max(1, damage // 2)
+        attacker.take_damage(spike)
+        messages.append(f"Spikes hit the {attacker.name} for {spike}.")
+    return messages

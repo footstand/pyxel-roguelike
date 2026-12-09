@@ -4,8 +4,17 @@ import random
 import crafting
 from config import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, LOG_LINES, MAP_H, MAP_W
 from dungeon import Dungeon
-from entities import Player, attack, is_occupied, spawn_boss, spawn_enemy
-from items import random_item, remove_item, use_item
+from entities import (
+    DROP_CHANCE,
+    ENEMY_DROPS,
+    FEAST_HEAL,
+    Player,
+    attack,
+    is_occupied,
+    spawn_boss,
+    spawn_enemy,
+)
+from items import make_item, random_item, remove_item, use_item
 
 
 class Game:
@@ -78,16 +87,52 @@ class Game:
         """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する."""
         self.enemy_turn()
         self.update_fov()
-
-    def enemy_turn(self):
-        for enemy in self.enemies:
-            message = enemy.act(self.player, self.dungeon, self.enemies)
+        if not self.game_over:
+            message = self.player.regenerate()
             if message:
                 self.log(message)
+
+    def enemy_turn(self):
+        for enemy in list(self.enemies):  # 防具の Spikes で倒れた敵はリストから消える
+            for message in enemy.act(self.player, self.dungeon, self.enemies):
+                self.log(message)
+            # 死亡の判定を先にする (Spikes で敵と相打ちになっても、Feast で生き返ったりクリアになったりしない)
             if not self.player.is_alive:
                 self.game_over = True
                 self.log("You died... Press R to restart.")
                 return
+            if not enemy.is_alive:
+                self.defeat(enemy)
+                if self.victory:
+                    return
+
+    def defeat(self, enemy):
+        """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア."""
+        p = self.player
+        self.enemies.remove(enemy)
+        self.log(f"The {enemy.name} is defeated. +{enemy.exp} EXP")
+        for level in p.gain_exp(enemy.exp):
+            self.log(f"Level up! You are now level {level}.")
+        if p.has_trait("Feast"):
+            healed = p.heal(FEAST_HEAL)
+            if healed:
+                self.log(f"You feel refreshed. +{healed} HP")
+        self.drop_material(enemy)
+        if enemy.is_boss:
+            self.victory = True
+            self.log("You conquered the dungeon! Press R to play again.")
+
+    def drop_material(self, enemy):
+        """倒れた敵がいたマスに、確率で素材を落とす (アイテムが置けないマスなら落とさない)."""
+        name = ENEMY_DROPS.get(enemy.name)
+        if name is None or random.random() >= DROP_CHANCE:
+            return
+        if not self.can_place_item(enemy.x, enemy.y):
+            return
+        item = make_item(name)
+        item.x, item.y = enemy.x, enemy.y
+        self.floor_items.append(item)
+        self.log(f"The {enemy.name} drops a {item.name}.")
 
     # --- プレイヤーの行動 (ターンを消費したら True を返す) ---
     def try_move(self, dx, dy):
@@ -95,15 +140,11 @@ class Game:
         nx, ny = p.x + dx, p.y + dy
         target = self.enemy_at(nx, ny)
         if target:
-            self.log(attack(p, target))
+            for message in attack(p, target):
+                self.log(message)
             if not target.is_alive:
-                self.enemies.remove(target)
-                self.log(f"The {target.name} is defeated. +{target.exp} EXP")
-                for level in p.gain_exp(target.exp):
-                    self.log(f"Level up! You are now level {level}.")
-                if target.is_boss:
-                    self.victory = True
-                    self.log("You conquered the dungeon! Press R to play again.")
+                self.defeat(target)
+                if self.victory:
                     return False  # クリアしたので敵のターンは発生しない
             return True
         if self.dungeon.is_walkable(nx, ny):
@@ -157,7 +198,12 @@ class Game:
         self.log(f"You drop the {item.name}.")
         return True
 
-    def combine(self, first, second):
-        message, combined = crafting.combine(self.player, first, second)
+    def combine(self, first, second, discard=None):
+        """合成する。discard は、特性が枠からあふれるときに捨てる特性."""
+        message, combined = crafting.combine(self.player, first, second, discard)
         self.log(message)
         return combined
+
+    def traits_over_limit(self, first, second):
+        """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)."""
+        return crafting.traits_over_limit(first, second)
