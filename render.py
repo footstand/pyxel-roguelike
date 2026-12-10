@@ -1,4 +1,4 @@
-"""画面の描画 (マップ・UI・各種ウィンドウ)."""
+"""画面の描画 (マップ・UI・各種ウィンドウ)。"""
 import pyxel
 
 from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
@@ -33,7 +33,7 @@ def draw(game, ui, writer):
 
 
 def draw_map(game, writer):
-    """見えているマスは明るく、以前に見たマスは暗く描く。未探索のマスは描かない."""
+    """見えているマスは明るく、以前に見たマスは暗く描く。未探索のマスは描かない。"""
     for y, row in enumerate(game.dungeon.tiles):
         for x, tile in enumerate(row):
             if (x, y) in game.visible:
@@ -77,7 +77,7 @@ def draw_entities(game, writer):
 
 
 def draw_status(game, writer):
-    """画面下のステータス (階・HP・ATK・DEF・レベル) とメッセージ欄."""
+    """画面下のステータス (階・HP・ATK・DEF・レベル) とメッセージ欄。"""
     pyxel.line(0, UI_Y, SCREEN_W - 1, UI_Y, 13)
     p = game.player
     y = UI_Y + 4
@@ -111,7 +111,7 @@ def draw_status(game, writer):
 
 
 def draw_window(writer, title):
-    """画面中央の大きなウィンドウの枠とタイトルを描き、左上の座標と大きさを返す."""
+    """画面中央の大きなウィンドウの枠とタイトルを描き、左上の座標と大きさを返す。"""
     w, h = 296, SCREEN_H - 16
     x, y = (SCREEN_W - w) // 2, 8
     pyxel.rect(x, y, w, h, 0)
@@ -182,7 +182,7 @@ def draw_inventory(game, ui, writer):
 
 
 def draw_trait_choice(ui, writer):
-    """合成で特性が枠からあふれたとき、捨てる特性を選ぶ小さなウィンドウ."""
+    """合成で特性が枠からあふれたとき、捨てる特性を選ぶ小さなウィンドウ。"""
     first, second, traits = ui.trait_choice
     w, h = 240, 64 + len(traits) * LINE_H
     x, y = (SCREEN_W - w) // 2, 67  # アイテムの行の境目に合わせ、下の説明欄には重ねない
@@ -200,12 +200,12 @@ def draw_trait_choice(ui, writer):
 
 
 def choice_level(first, second, trait):
-    """捨てる特性を選ぶ画面での、特性の段階 (合成すると高い方が残る。素材の特性は 1)."""
+    """捨てる特性を選ぶ画面での、特性の段階 (合成すると高い方が残る。素材の特性は 1)。"""
     return max(first.trait_level(trait), second.trait_level(trait), 1)
 
 
 def draw_book(game, writer):
-    """レシピ図鑑。基本のルールは最初から、レシピは作ったものだけ見せる."""
+    """レシピ図鑑。基本のルールは最初から、レシピは作ったものだけ見せる。"""
     known = game.known_recipes
     x, y, w, h = draw_window(writer, f"RECIPE BOOK  {len(known)}/{len(RECIPES)}")
     row_y = y + 30
@@ -245,7 +245,7 @@ def draw_help(writer):
 
 
 def draw_dialog(writer, border, title, title_color, hint, hint_color):
-    """マップ中央の小さなウィンドウ (ゲームオーバー・クリア・終了確認)."""
+    """マップ中央の小さなウィンドウ (ゲームオーバー・クリア・終了確認)。"""
     w, h = 200, 56
     x = (SCREEN_W - w) // 2
     y = (UI_Y - h) // 2

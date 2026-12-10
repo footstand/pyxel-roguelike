@@ -1,4 +1,4 @@
-"""合成: 装備の強化と特性、レシピ."""
+"""合成: 装備の強化と特性、レシピ。"""
 import random
 
 from items import (
@@ -42,7 +42,7 @@ GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
 
 
 def basic_rules():
-    """図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果) のリスト.
+    """図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果) のリスト。
 
     combine の 1〜3 のルールを、UPGRADE_HERBS と ITEM_DATA から作る。
     """
@@ -57,7 +57,7 @@ def basic_rules():
 
 
 def combine(player, first, second, discard=None):
-    """2つのアイテムを合成する。(ログ用メッセージ, ターンを消費したか, うまくいったか) を返す.
+    """2つのアイテムを合成する。(ログ用メッセージ, ターンを消費したか, うまくいったか) を返す。
 
     合成できたらターンを消費する。素材で特性の段階を上げるのに失敗したときも、
     素材を使ったのでターンを消費する (うまくいったかは False)。
@@ -121,7 +121,7 @@ def combine(player, first, second, discard=None):
 
 
 def recipe_key(first, second):
-    """RECIPES を引くときのキー (2つの名前をアルファベット順に並べたもの)."""
+    """RECIPES を引くときのキー (2つの名前をアルファベット順に並べたもの)。"""
     return tuple(sorted((first.base_name, second.base_name)))
 
 
@@ -150,7 +150,7 @@ def _apply_material(player, equipment, material, discard):
 
 
 def _raise_trait(player, equipment, material, trait):
-    """素材で、装備にある同じ特性の段階を上げる。失敗するとその特性は消える."""
+    """素材で、装備にある同じ特性の段階を上げる。失敗するとその特性は消える。"""
     level = equipment.trait_level(trait)
     if level >= max_trait_level(trait):
         return f"{equipment.trait_label(trait)} on the {equipment.name} is at its max.", False, False
@@ -163,13 +163,13 @@ def _raise_trait(player, equipment, material, trait):
 
 
 def stack_chance(trait, level):
-    """素材で特性を段階 level に上げるときの成功率."""
+    """素材で特性を段階 level に上げるときの成功率。"""
     chances = HEALING_STACK_CHANCE if trait in HEALING_TRAITS else STACK_CHANCE
     return chances[level]
 
 
 def raise_preview(first, second):
-    """装備と素材で特性の段階を上げる組み合わせなら (特性, 今の段階, 成功率) を、ちがえば None を返す.
+    """装備と素材で特性の段階を上げる組み合わせなら (特性, 今の段階, 成功率) を、ちがえば None を返す。
 
     合成する前に、成功率を画面に出すために使う。
     """
@@ -184,7 +184,7 @@ def raise_preview(first, second):
 
 
 def merged_traits(first, second):
-    """同じ部位の装備どうしを合成したときの特性 (first の特性のあとに second の新しい特性).
+    """同じ部位の装備どうしを合成したときの特性 (first の特性のあとに second の新しい特性)。
 
     回復系の特性は1つまでなので、first にすでにあれば second の回復系は引き継がない。
     """
@@ -196,12 +196,12 @@ def merged_traits(first, second):
 
 
 def _can_add(traits, trait):
-    """回復系の特性は1つの装備に1つまで."""
+    """回復系の特性は1つの装備に1つまで。"""
     return trait not in HEALING_TRAITS or not any(t in HEALING_TRAITS for t in traits)
 
 
 def traits_over_limit(first, second):
-    """合成で特性が MAX_TRAITS を超えるなら合わせた特性のリストを、超えなければ None を返す.
+    """合成で特性が MAX_TRAITS を超えるなら合わせた特性のリストを、超えなければ None を返す。
 
     同じ部位の装備どうしと、装備 + その装備に使える素材のときだけ特性が増える。
     """
@@ -217,7 +217,7 @@ def traits_over_limit(first, second):
 
 
 def _traits_with_material(equipment, material):
-    """装備に素材の特性を付けたときの特性のリスト。付けられない組み合わせなら None."""
+    """装備に素材の特性を付けたときの特性のリスト。付けられない組み合わせなら None。"""
     if not equipment.is_equipment or material.kind != MATERIAL:
         return None
     trait = MATERIAL_TRAITS[material.base_name]

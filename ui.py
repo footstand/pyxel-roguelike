@@ -1,4 +1,4 @@
-"""画面の状態: どの画面を開いているか、インベントリで何を選んでいるか.
+"""画面の状態: どの画面を開いているか、インベントリで何を選んでいるか。
 
 ゲームのルールには関わらない。controls.py が書き換え、render.py が読む。
 """
@@ -26,11 +26,11 @@ class UIState:
         self.cancel_trait_choice()
 
     def show_notice(self, messages, color):
-        """ログがインベントリに隠れるので、合成の結果や失敗の理由を下の欄に出す."""
+        """ログがインベントリに隠れるので、合成の結果や失敗の理由を下の欄に出す。"""
         self.notice = (list(messages), color)
 
     def start_trait_choice(self, first, second, traits):
-        """合成で特性があふれたとき、捨てる特性を選ぶ画面を開く."""
+        """合成で特性があふれたとき、捨てる特性を選ぶ画面を開く。"""
         self.trait_choice = (first, second, traits)
         self.trait_cursor = 0
 
@@ -39,5 +39,5 @@ class UIState:
         self.trait_cursor = 0
 
     def move_cursor(self, step, count):
-        """count 個のアイテムの中でカーソルを動かす (端まで行ったら反対側へ)."""
+        """count 個のアイテムの中でカーソルを動かす (端まで行ったら反対側へ)。"""
         self.cursor = (self.cursor + step) % count

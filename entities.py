@@ -1,4 +1,4 @@
-"""プレイヤー・敵・戦闘."""
+"""プレイヤー・敵・戦闘。"""
 import random
 
 from items import Inventory, Item
@@ -58,7 +58,7 @@ class Entity:
         self.hp = max(0, self.hp - amount)
 
     def heal(self, amount):
-        """HP を回復し、実際に回復した量を返す."""
+        """HP を回復し、実際に回復した量を返す。"""
         amount = min(amount, self.max_hp - self.hp)
         self.hp += amount
         return amount
@@ -82,7 +82,7 @@ class Player(Entity):
         self.regen_turns = 0  # Regen で回復するまでの経過ターン
 
     def gain_exp(self, amount):
-        """経験値を足す。レベルが上がったら上がった後のレベルのリストを返す."""
+        """経験値を足す。レベルが上がったら上がった後のレベルのリストを返す。"""
         self.exp += amount
         gained = []
         while self.exp >= self.next_exp:
@@ -110,15 +110,15 @@ class Player(Entity):
         return self.base_defense + (self.armor.value if self.armor else 0)
 
     def has_trait(self, name):
-        """装備中の武器か防具にその特性があるか."""
+        """装備中の武器か防具にその特性があるか。"""
         return self.trait_level(name) > 0
 
     def trait_level(self, name):
-        """装備中の武器と防具にあるその特性の段階 (なければ 0)."""
+        """装備中の武器と防具にあるその特性の段階 (なければ 0)。"""
         return max((item.trait_level(name) for item in (self.weapon, self.armor) if item), default=0)
 
     def regenerate(self):
-        """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する.
+        """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する。
 
         Regen は効いている間のターン数で消える (歩き回って何度でも全回復できないように)。
         消えたらログ用のメッセージを返す (なければ None)。
@@ -144,7 +144,7 @@ class Enemy(Entity):
         self.is_boss = is_boss  # 倒すとゲームクリア
 
     def act(self, player, dungeon, enemies):
-        """1ターン分行動する。ログに出すメッセージのリストを返す."""
+        """1ターン分行動する。ログに出すメッセージのリストを返す。"""
         dx = player.x - self.x
         dy = player.y - self.y
         distance = abs(dx) + abs(dy)
@@ -163,7 +163,7 @@ class Enemy(Entity):
 
 
 def _steps_toward(dx, dy):
-    """目標方向への1歩の候補を、距離の大きい軸から順に返す."""
+    """目標方向への1歩の候補を、距離の大きい軸から順に返す。"""
     sx = (dx > 0) - (dx < 0)
     sy = (dy > 0) - (dy < 0)
     horizontal = (sx, 0)
@@ -196,7 +196,7 @@ FLOOR_ATK_BONUS = 1.5
 
 
 def spawn_enemy(x, y, floor):
-    """フロアに応じた敵を1体作る。深い階ほど少し強くなる."""
+    """フロアに応じた敵を1体作る。深い階ほど少し強くなる。"""
     candidates = [t for t in ENEMY_TYPES if t[-2] <= floor <= t[-1]]
     name, char, color, hp, atk, defense, exp, sight, _, _ = random.choice(candidates)
     bonus = (floor - 1) // 2
@@ -227,7 +227,7 @@ def spawn_boss(x, y):
 
 
 def attack(attacker, defender):
-    """攻撃を1回行い、ログ用のメッセージのリストを返す.
+    """攻撃を1回行い、ログ用のメッセージのリストを返す。
 
     装備の特性 (Dodge, Sharp, Keen, Drain, Spikes) もここで効く。
     """

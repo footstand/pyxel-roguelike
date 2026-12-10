@@ -1,4 +1,4 @@
-"""フォントの読み込みと文字の描画."""
+"""フォントの読み込みと文字の描画。"""
 import os
 
 import pyxel
@@ -21,7 +21,7 @@ class TextRenderer:
         return self.font.text_width(text) if self.font else len(text) * 4
 
     def draw(self, x, y, text, color):
-        """フォントで描き、描いた文字列の右端の x を返す."""
+        """フォントで描き、描いた文字列の右端の x を返す。"""
         pyxel.text(x, y, text, color, self.font)
         return x + self.width(text)
 
@@ -29,7 +29,7 @@ class TextRenderer:
         self.draw((SCREEN_W - self.width(text)) // 2, y, text, color)
 
     def glyph(self, tx, ty, char, color, clear=False):
-        """マップのマス (tx, ty) の中央に1文字描く。clear なら先にマスを黒く塗る."""
+        """マップのマス (tx, ty) の中央に1文字描く。clear なら先にマスを黒く塗る。"""
         px, py = tx * TILE, ty * TILE
         if clear:
             pyxel.rect(px, py, TILE, TILE, 0)
@@ -44,7 +44,7 @@ class TextRenderer:
         )
 
     def wrap(self, text, max_w):
-        """幅 max_w に収まるよう、単語の区切りで折り返した行のリストを返す."""
+        """幅 max_w に収まるよう、単語の区切りで折り返した行のリストを返す。"""
         lines = []
         line = ""
         for word in text.split(" "):
