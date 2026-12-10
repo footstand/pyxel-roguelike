@@ -4,6 +4,7 @@ from items import (
     ATK_UP,
     DEF_UP,
     HEALING_TRAITS,
+    ITEM_DATA,
     MATERIAL,
     MATERIAL_TRAITS,
     MAX_TRAITS,
@@ -26,6 +27,24 @@ RECIPES = {
 
 # 装備を強化できる草: 装備の種類 -> 草の種類
 UPGRADE_HERBS = {WEAPON: ATK_UP, ARMOR: DEF_UP}
+
+# 図鑑で使う部位の名前と、強化で上がる能力
+GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
+
+
+def basic_rules():
+    """図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果) のリスト.
+
+    combine の 1〜3 のルールを、UPGRADE_HERBS と ITEM_DATA から作る。
+    """
+    rules = [(f"{gear} + {gear}", "Upgrade + traits") for gear, _ in GEAR_NAMES.values()]
+    for kind, herb_kind in UPGRADE_HERBS.items():
+        gear, stat = GEAR_NAMES[kind]
+        for herb, (_, _, item_kind, value) in ITEM_DATA.items():
+            if item_kind == herb_kind:
+                rules.append((f"{gear} + {herb}", f"{stat} +{value}"))
+    rules.append(("Gear + Material", "Adds a trait"))
+    return rules
 
 
 def combine(player, first, second, discard=None):

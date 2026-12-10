@@ -3,7 +3,7 @@ import pyxel
 
 from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
-from crafting import RECIPES
+from crafting import RECIPES, basic_rules
 from dungeon import STAIRS, WALL
 from entities import exp_for_level
 from items import MAX_TRAITS, TRAITS, is_equipped
@@ -191,23 +191,13 @@ def draw_trait_choice(ui, writer):
     writer.draw(x + 10, y + h - 18, "ENTER:discard  I:cancel", 13)
 
 
-# 図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果)
-BOOK_BASICS = [
-    ("Weapon + Weapon", "Upgrade + traits"),
-    ("Armor + Armor", "Upgrade + traits"),
-    ("Weapon + Power Herb", "ATK +1"),
-    ("Armor + Guard Herb", "DEF +1"),
-    ("Gear + Material", "Adds a trait"),
-]
-
-
 def draw_book(game, writer):
     """レシピ図鑑。基本のルールは最初から、レシピは作ったものだけ見せる."""
     known = game.known_recipes
     x, y, w, h = draw_window(writer, f"RECIPE BOOK  {len(known)}/{len(RECIPES)}")
     row_y = y + 30
     sections = [
-        ("BASICS", [(pair, result, 7) for pair, result in BOOK_BASICS]),
+        ("BASICS", [(pair, result, 7) for pair, result in basic_rules()]),
         ("RECIPES", [
             (" + ".join(key), result, 7) if key in known else ("??? + ???", "???", 5)
             for key, result in RECIPES.items()
