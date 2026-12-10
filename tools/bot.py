@@ -32,6 +32,8 @@ TRAIT_RANK = ["Drain", "Regen", "Keen", "Sharp", "Fury", "Spikes", "Dodge", "Fea
 HEAL_AT = 0.4  # HP がこの割合以下になったら回復アイテムを使う
 MID_FLOORS = range(4, 10)  # 中盤として HP の減り方を記録する階
 MAX_ACTIONS = 30000  # 1回のプレイで行動する上限 (動けなくなったとき用)
+# 素材で特性の段階を上げるのは、成功率がこれ以上のときだけ (人も、特性を失いやすい賭けはしないため)
+RAISE_MIN_CHANCE = 0.5
 
 
 class Bot:
@@ -144,8 +146,8 @@ class Bot:
             if not target:
                 continue
             if trait in target.traits:
-                # 段階を上げられるなら、失敗して特性が消えることがあっても上げる (段階がない古い版では何もしない)
-                can_use = hasattr(I, "max_trait_level") and target.trait_level(trait) < I.max_trait_level(trait)
+                # 段階は、成功率が RAISE_MIN_CHANCE 以上のときだけ上げる (段階がない古い版では何もしない)
+                can_use = self.worth_raising(target, trait)
             else:
                 can_use = len(target.traits) < I.MAX_TRAITS
             if can_use and g.combine(target, m):
@@ -166,6 +168,15 @@ class Bot:
         return False
 
     # --- 補助 ---
+    def worth_raising(self, target, trait):
+        """素材で特性の段階を上げるか。失敗すると特性が消えるので、成功率の低いときは上げない."""
+        if not hasattr(self.I, "max_trait_level"):
+            return False
+        level = target.trait_level(trait)
+        if level >= self.I.max_trait_level(trait):
+            return False
+        return importlib.import_module("crafting").stack_chance(trait, level + 1) >= RAISE_MIN_CHANCE
+
     def combine(self, a, b):
         g = self.g
         over = g.traits_over_limit(a, b) if hasattr(g, "traits_over_limit") else None
