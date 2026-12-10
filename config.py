@@ -13,4 +13,4 @@ FONT_TOP = 1  # このフォントは描いた y の 1px 下から字が始ま�
 
 ITEMS_PER_FLOOR = (2, 4)  # 1フロアに置くアイテム数の範囲
 LAST_FLOOR = 10  # ボスがいる最深階
-FOV_RADIUS = 6  # プレイヤーの視界の半径 (マス)
+FOV_RADIUS = 3  # プレイヤーの視界の半径 (マス)
