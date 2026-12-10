@@ -1,7 +1,7 @@
 """プレイヤー・敵・戦闘."""
 import random
 
-from items import HEALING_TRAITS, Inventory, Item
+from items import Inventory, Item
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
@@ -110,24 +110,12 @@ class Player(Entity):
         return self.base_defense + (self.armor.value if self.armor else 0)
 
     def has_trait(self, name):
-        """装備中の武器か防具のその特性が効いているか."""
-        return name in self.active_traits()
+        """装備中の武器か防具にその特性があるか."""
+        return self.trait_level(name) > 0
 
     def trait_level(self, name):
-        """効いているその特性の段階 (効いていなければ 0)."""
-        if not self.has_trait(name):
-            return 0
-        return max(item.trait_level(name) for item in (self.weapon, self.armor) if item)
-
-    def active_traits(self):
-        """効いている特性のリスト。回復系は1つだけ効く (武器と防具の両方にあれば武器の方)."""
-        traits = []
-        for item in (self.weapon, self.armor):
-            for trait in item.traits if item else []:
-                if trait in HEALING_TRAITS and any(t in HEALING_TRAITS for t in traits):
-                    continue
-                traits.append(trait)
-        return traits
+        """装備中の武器と防具にあるその特性の段階 (なければ 0)."""
+        return max((item.trait_level(name) for item in (self.weapon, self.armor) if item), default=0)
 
     def regenerate(self):
         """ターンの終わりに呼ぶ。Regen があれば数ターンごとに HP を 1 回復する.

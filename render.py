@@ -135,14 +135,9 @@ def draw_inventory(game, ui, writer):
         label = item.name + (" (E)" if is_equipped(game.player, item) else "")
         is_first = item is ui.combine_first
         writer.draw(x + 38, row_y, label, 10 if is_first else 7)
-        if item.traits:  # 特性は行の右側に並べる (効いていない特性は暗くする)
-            off = inactive_traits(game.player, item)
-            # カーソル行は背景が色 1 で、色 5 だと溶け込むので灰色にする
-            off_color = 13 if i == ui.cursor else 5
-            labels = [item.trait_label(trait) for trait in item.traits]
-            tx = x + w - 28 - writer.width(" ".join(labels))
-            for trait, label in zip(item.traits, labels):
-                tx = writer.draw(tx, row_y, label, off_color if trait in off else 6) + writer.width(" ")
+        if item.traits:  # 特性は行の右側に並べる
+            labels = " ".join(item.trait_label(trait) for trait in item.traits)
+            writer.draw(x + w - 28 - writer.width(labels), row_y, labels, 6)
         if is_first:
             writer.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
     # 下の欄: 選んでいるアイテムの説明と特性 (合成中は1行目に合成の案内を出す)
@@ -175,28 +170,15 @@ def draw_inventory(game, ui, writer):
             writer.draw(x + 10, y + h - 54, f"If it fails, {trait} is lost.", 9)
     elif inventory.items and not ui.notice:
         item = inventory.items[ui.cursor]
-        off = inactive_traits(game.player, item)
         for i, trait in enumerate(item.traits):
-            label = item.trait_label(trait)
-            if trait in off:
-                text, color = f"{label} (off): Only 1 healing trait works.", 5
-            else:
-                text, color = f"{label}: {item.trait_description(trait)}", 13
-                if trait in item.trait_turns:  # ターン数で消える特性は残りも出す
-                    text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
-            writer.draw(x + 10, y + h - 68 + i * LINE_H, text, color)
+            text = f"{item.trait_label(trait)}: {item.trait_description(trait)}"
+            if trait in item.trait_turns:  # ターン数で消える特性は残りも出す
+                text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
+            writer.draw(x + 10, y + h - 68 + i * LINE_H, text, 13)
     if ui.combine_first:
         writer.draw(x + 10, y + h - 20, "C:combine  B:book  I:cancel", 13)
     else:
         writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  B:book  I:close", 13)
-
-
-def inactive_traits(player, item):
-    """装備中のアイテムで、回復系が重なって効いていない特性のリスト."""
-    if not is_equipped(player, item):
-        return []
-    active = player.active_traits()
-    return [t for t in item.traits if t not in active]
 
 
 def draw_trait_choice(ui, writer):
