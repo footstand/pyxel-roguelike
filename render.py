@@ -3,9 +3,13 @@ import pyxel
 
 from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
+from crafting import RECIPES
 from dungeon import STAIRS, WALL
 from entities import exp_for_level
 from items import MAX_TRAITS, TRAITS, is_equipped
+
+
+NOTICE_LINES = 4  # インベントリの下の欄に出せるメッセージの行数
 
 
 def draw(game, ui, writer):
@@ -20,6 +24,8 @@ def draw(game, ui, writer):
         draw_dialog(writer, 8, "GAME OVER", 8, "PRESS R TO RESTART", 7)
     if game.victory:
         draw_dialog(writer, 10, "YOU WIN!", 10, "PRESS R TO PLAY AGAIN", 7)
+    if ui.book_open:
+        draw_book(game, writer)
     if ui.help_open:
         draw_help(writer)
     if ui.confirm_quit:
@@ -133,11 +139,16 @@ def draw_inventory(game, ui, writer):
         writer.draw(x + 10, y + h - 82, f"{trait}: {TRAITS[trait][1]}", 6)
         draw_trait_choice(ui, writer)
         return
-    if ui.combine_first:
+    if ui.notice:  # 合成の結果や失敗の理由 (ログはこの窓に隠れるので、ここに出す)
+        messages, color = ui.notice
+        lines = [line for message in messages for line in writer.wrap(message, w - 20)]
+        for i, line in enumerate(lines[-NOTICE_LINES:]):
+            writer.draw(x + 10, y + h - 82 + i * LINE_H, line, color)
+    elif ui.combine_first:
         writer.draw(x + 10, y + h - 82, f"Combine {ui.combine_first.name} with?", 10)
     elif inventory.items:
         writer.draw(x + 10, y + h - 82, inventory.items[ui.cursor].describe(), 6)
-    if inventory.items:
+    if inventory.items and not ui.notice:
         item = inventory.items[ui.cursor]
         off = inactive_traits(game.player, item)
         for i, trait in enumerate(item.traits):
@@ -149,7 +160,7 @@ def draw_inventory(game, ui, writer):
                     text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
             writer.draw(x + 10, y + h - 68 + i * LINE_H, text, color)
     if ui.combine_first:
-        writer.draw(x + 10, y + h - 20, "C:combine  I:cancel", 13)
+        writer.draw(x + 10, y + h - 20, "C:combine  B:recipes  I:cancel", 13)
     else:
         writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
 
@@ -178,6 +189,41 @@ def draw_trait_choice(ui, writer):
             writer.draw(x + 10, row_y, ">", 10)
         writer.draw(x + 24, row_y, trait, 7)
     writer.draw(x + 10, y + h - 18, "ENTER:discard  I:cancel", 13)
+
+
+# 図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果)
+BOOK_BASICS = [
+    ("Weapon + Weapon", "Upgrade + traits"),
+    ("Armor + Armor", "Upgrade + traits"),
+    ("Weapon + Power Herb", "ATK +1"),
+    ("Armor + Guard Herb", "DEF +1"),
+    ("Gear + Material", "Adds a trait"),
+]
+
+
+def draw_book(game, writer):
+    """レシピ図鑑。基本のルールは最初から、レシピは作ったものだけ見せる."""
+    known = game.known_recipes
+    x, y, w, h = draw_window(writer, f"RECIPE BOOK  {len(known)}/{len(RECIPES)}")
+    row_y = y + 30
+    sections = [
+        ("BASICS", [(pair, result, 7) for pair, result in BOOK_BASICS]),
+        ("RECIPES", [
+            (" + ".join(key), result, 7) if key in known else ("??? + ???", "???", 5)
+            for key, result in RECIPES.items()
+        ]),
+    ]
+    for title, rows in sections:
+        writer.draw(x + 10, row_y, title, 10)
+        row_y += LINE_H
+        for pair, result, color in rows:
+            writer.draw(x + 18, row_y, pair, color)
+            writer.draw(x + 166, row_y, result, 13 if color == 7 else color)
+            row_y += LINE_H
+        row_y += 4
+    writer.draw(x + 10, row_y + 4, "Mixing items that don't match wastes a turn.", 13)
+    pyxel.line(x + 4, y + h - 26, x + w - 5, y + h - 26, 5)
+    writer.draw(x + 10, y + h - 20, "B/ESC:close", 13)
 
 
 def draw_help(writer):

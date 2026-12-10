@@ -16,6 +16,7 @@ from items import (
 )
 
 # 合成レシピ: 材料2つ (名前のアルファベット順) -> できるアイテム
+# プレイヤーには、一度作るまで図鑑で "??? + ???" と見える
 RECIPES = {
     ("Potion", "Potion"): "Hi-Potion",
     ("Hi-Potion", "Hi-Potion"): "Elixir",
@@ -28,7 +29,10 @@ UPGRADE_HERBS = {WEAPON: ATK_UP, ARMOR: DEF_UP}
 
 
 def combine(player, first, second, discard=None):
-    """2つのアイテムを合成する。(ログ用メッセージ, 合成できたか) を返す.
+    """2つのアイテムを合成する。(ログ用メッセージ, ターンを消費したか) を返す.
+
+    合成できたときのほか、どのルールにも合わない組み合わせを試したときもターンを消費する
+    (レシピを総当たりで探せないようにするため)。
 
     1. 同じ部位の装備どうし: first が強化され、second はなくなる
        (second の強さの半分 (最低 1) だけ上がり、second の特性が first に移る。
@@ -75,10 +79,9 @@ def combine(player, first, second, discard=None):
         if equipment.is_equipment and material.kind == MATERIAL:
             return _apply_material(player, equipment, material, discard)
 
-    key = tuple(sorted((first.base_name, second.base_name)))
-    result_name = RECIPES.get(key)
+    result_name = RECIPES.get(recipe_key(first, second))
     if result_name is None:
-        return f"The {first.name} and {second.name} don't mix.", False
+        return f"The {first.name} and {second.name} don't mix. You waste a turn.", True
     items = player.inventory.items
     index = items.index(first)
     remove_item(player, first)
@@ -86,6 +89,11 @@ def combine(player, first, second, discard=None):
     result = make_item(result_name)
     items.insert(min(index, len(items)), result)  # 1つめの材料があった位置に入れる
     return f"You make a {result.name}!", True
+
+
+def recipe_key(first, second):
+    """RECIPES を引くときのキー (2つの名前をアルファベット順に並べたもの)."""
+    return tuple(sorted((first.base_name, second.base_name)))
 
 
 def _is_equipment_pair(first, second):

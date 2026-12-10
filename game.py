@@ -19,6 +19,9 @@ from items import make_item, random_item, remove_item, use_item
 
 class Game:
     def __init__(self):
+        # 作ったことのあるレシピ (crafting.RECIPES のキー)。R でやり直しても忘れない
+        self.known_recipes = set()
+        self.log_count = 0  # これまでに出したメッセージの数 (画面側が、行動で増えた分を知るため)
         self.reset()
 
     # --- 状態管理 ---
@@ -69,6 +72,10 @@ class Game:
         """
         self.messages.append(text)
         self.messages = self.messages[-LOG_LINES:]
+        self.log_count += 1
+
+    def enemy_in_sight(self):
+        return any((enemy.x, enemy.y) in self.visible for enemy in self.enemies)
 
     def enemy_at(self, x, y):
         for enemy in self.enemies:
@@ -199,10 +206,18 @@ class Game:
         return True
 
     def combine(self, first, second, discard=None):
-        """合成する。discard は、特性が枠からあふれるときに捨てる特性."""
-        message, combined = crafting.combine(self.player, first, second, discard)
+        """合成する。discard は、特性が枠からあふれるときに捨てる特性.
+
+        レシピのアイテムを初めて作ったら、図鑑に記録する。
+        """
+        key = crafting.recipe_key(first, second)
+        message, acted = crafting.combine(self.player, first, second, discard)
         self.log(message)
-        return combined
+        # レシピにある組み合わせでターンを消費したなら、合成できている
+        if acted and key in crafting.RECIPES and key not in self.known_recipes:
+            self.known_recipes.add(key)
+            self.log("New recipe! Press B to see your recipe book.")
+        return acted
 
     def traits_over_limit(self, first, second):
         """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)."""

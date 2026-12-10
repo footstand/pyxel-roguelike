@@ -1,6 +1,8 @@
 """キー入力の受け付けと、操作の一覧."""
 import pyxel
 
+from config import LOG_LINES
+
 MOVE_KEYS = {
     pyxel.KEY_UP: (0, -1),
     pyxel.KEY_DOWN: (0, 1),
@@ -17,7 +19,7 @@ HELP_SECTIONS = [
         ("Arrows/WASD", "Move / Attack"),
         ("SPACE", "Wait 1 turn"),
         ("G", "Pick up item"),
-        ("I", "Open inventory"),
+        ("I / B", "Inventory / Recipes"),
         ("ENTER", "Go down stairs"),
         ("R", "Restart (game end)"),
         ("H", "Show this help"),
@@ -43,8 +45,16 @@ def update(game, ui):
         if pyxel.btnp(pyxel.KEY_H) or pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_BACKSPACE):
             ui.help_open = False
         return
+    if ui.book_open:
+        # 図鑑を開いている間もターンを進めない (インベントリの状態はそのまま残る)
+        if pyxel.btnp(pyxel.KEY_B) or pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_BACKSPACE):
+            ui.book_open = False
+        return
     if pyxel.btnp(pyxel.KEY_H):
         ui.help_open = True
+        return
+    if pyxel.btnp(pyxel.KEY_B):
+        ui.book_open = True
         return
     if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
         ui.confirm_quit = True
@@ -55,11 +65,16 @@ def update(game, ui):
             ui.close_inventory()
         return
     if ui.inventory_open:
-        acted = handle_inventory_input(game, ui)
+        acted, keep_open = handle_inventory_input(game, ui)
     else:
-        acted = handle_player_input(game, ui)
+        acted, keep_open = handle_player_input(game, ui), False
     if acted:
+        hp = game.player.hp
         game.end_player_turn()
+        # 合成の後は結果が見えるよう開いたままにする。ただし敵が来ていたら、マップを見せるため閉じる
+        in_danger = game.player.hp < hp or game.enemy_in_sight() or game.game_over or game.victory
+        if ui.inventory_open and (not keep_open or in_danger):
+            ui.close_inventory()
 
 
 def handle_quit_input(ui):
@@ -87,40 +102,62 @@ def handle_player_input(game, ui):
     return False
 
 
-def handle_inventory_input(game, ui):
-    """インベントリ画面の入力。ターンを消費する行動をしたら True を返す.
+# インベントリで押したら、下の欄のメッセージを消すキー
+NOTICE_CLEAR_KEYS = (
+    pyxel.KEY_UP, pyxel.KEY_DOWN, pyxel.KEY_W, pyxel.KEY_S, pyxel.KEY_RETURN,
+    pyxel.KEY_Z, pyxel.KEY_X, pyxel.KEY_C, pyxel.KEY_I, pyxel.KEY_BACKSPACE,
+)
 
-    使う・捨てる・合成でターンを消費したら、インベントリを閉じる。
+
+def handle_inventory_input(game, ui):
+    """インベントリ画面の入力。(ターンを消費したか, 開いたままにしたいか) を返す.
+
+    合成でターンを消費したら、結果が見えるよう開いたままにしたい (閉じるかは update がターンの後に決める)。
+    それ以外でターンを消費したら閉じる。
+    ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
+    下の欄にも出す。
     """
+    if any(pyxel.btnp(key) for key in NOTICE_CLEAR_KEYS):
+        ui.notice = None
+    items = game.player.inventory.items
+    before = list(items)
+    log_count = game.log_count
+    acted, combining = handle_inventory_keys(game, ui)
+    new_messages = game.log_count - log_count
+    if new_messages and (combining or not acted):
+        # 合成できたら材料が1つ以上なくなる。何もなくならなければ失敗なので色を変える
+        succeeded = any(item not in items for item in before)
+        ui.show_notice(game.messages[-min(new_messages, LOG_LINES):], 11 if succeeded else 9)
+    if acted and not combining:
+        ui.close_inventory()
+    return acted, acted and combining
+
+
+def handle_inventory_keys(game, ui):
+    """インベントリ画面のキーを処理する。(ターンを消費したか, 合成を試したか) を返す."""
     if ui.trait_choice:
-        acted = handle_trait_choice_input(game, ui)
-        if acted:
-            ui.close_inventory()
-        return acted
+        return handle_trait_choice_input(game, ui), True
     if pyxel.btnp(pyxel.KEY_I) or pyxel.btnp(pyxel.KEY_BACKSPACE):
         if ui.combine_first:
             ui.combine_first = None  # 合成の選択だけ取り消す
         else:
             ui.close_inventory()
-        return False
+        return False, False
     items = game.player.inventory.items
     if not items:
-        return False
+        return False, False
     if pyxel.btnp(pyxel.KEY_UP, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_W, hold=10, repeat=4):
         ui.move_cursor(-1, len(items))
     if pyxel.btnp(pyxel.KEY_DOWN, hold=10, repeat=4) or pyxel.btnp(pyxel.KEY_S, hold=10, repeat=4):
         ui.move_cursor(1, len(items))
     item = items[ui.cursor]
-    acted = False
     if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_Z):
-        acted = game.use(item)
-    elif pyxel.btnp(pyxel.KEY_X):
-        acted = game.drop(item)
-    elif pyxel.btnp(pyxel.KEY_C):
-        acted = select_for_combine(game, ui, item)
-    if acted:
-        ui.close_inventory()
-    return acted
+        return game.use(item), False
+    if pyxel.btnp(pyxel.KEY_X):
+        return game.drop(item), False
+    if pyxel.btnp(pyxel.KEY_C):
+        return select_for_combine(game, ui, item), True
+    return False, False
 
 
 def select_for_combine(game, ui, item):
@@ -136,7 +173,22 @@ def select_for_combine(game, ui, item):
     if traits:
         ui.start_trait_choice(first, item, traits)  # 捨てる特性を選んでから合成する
         return False
-    return game.combine(first, item)
+    return combine(game, ui, first, item)
+
+
+def combine(game, ui, first, second, discard=None):
+    """合成し、ターンを消費したら結果のアイテムにカーソルを合わせる (失敗なら1つめに合わせる)."""
+    items = game.player.inventory.items
+    before = list(items)
+    acted = game.combine(first, second, discard)
+    if acted:
+        # レシピなら新しくできたアイテム、それ以外は残った方の装備
+        made = [item for item in items if item not in before]
+        kept = [item for item in (first, second) if item in items]
+        result = (made + kept or [None])[0]
+        if result is not None:
+            ui.cursor = items.index(result)
+    return acted
 
 
 def handle_trait_choice_input(game, ui):
@@ -151,5 +203,5 @@ def handle_trait_choice_input(game, ui):
         ui.trait_cursor = (ui.trait_cursor + 1) % len(traits)
     if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_Z) or pyxel.btnp(pyxel.KEY_C):
         ui.cancel_trait_choice()  # 合成できなかったとき (素材の特性を捨てたときなど) も画面を閉じる
-        return game.combine(first, second, discard=traits[ui.trait_cursor])
+        return combine(game, ui, first, second, discard=traits[ui.trait_cursor])
     return False

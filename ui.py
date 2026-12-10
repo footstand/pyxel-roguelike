@@ -7,6 +7,7 @@
 class UIState:
     def __init__(self):
         self.help_open = False
+        self.book_open = False  # レシピ図鑑
         self.confirm_quit = False
         self.close_inventory()
 
@@ -14,13 +15,19 @@ class UIState:
         self.inventory_open = True
         self.cursor = 0
         self.combine_first = None  # 合成の1つめに選んだアイテム
+        self.notice = None  # 下の欄に出すメッセージ: (行のリスト, 色)。次にキーを押すと消える
         self.cancel_trait_choice()
 
     def close_inventory(self):
         self.inventory_open = False
         self.cursor = 0
         self.combine_first = None
+        self.notice = None
         self.cancel_trait_choice()
+
+    def show_notice(self, messages, color):
+        """ログがインベントリに隠れるので、合成の結果や失敗の理由を下の欄に出す."""
+        self.notice = (list(messages), color)
 
     def start_trait_choice(self, first, second, traits):
         """合成で特性があふれたとき、捨てる特性を選ぶ画面を開く."""
