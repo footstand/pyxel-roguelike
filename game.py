@@ -171,7 +171,7 @@ class Game:
         self.drop_material(enemy)
         if enemy.is_boss:
             self.victory = True
-            self.log("You conquered the dungeon! Press R to play again, or Q to quit.")
+            self.log("You conquered the dungeon! R: play again, Q: quit.")
             self.record("victory", **self.gear_fields())
 
     def drop_material(self, enemy):
