@@ -1,4 +1,4 @@
-"""プレイ記録 (JSON Lines) を集計して表示する.
+"""プレイ記録 (JSON Lines) を集計して表示する。
 
 使い方 (リポジトリのルートで):
     uv run tools/playlog_summary.py logs/20261210-153000.jsonl   # 1回のプレイ
@@ -17,7 +17,7 @@ SHOW_EACH_RUN = 10  # プレイがこれ以下なら1回ずつ表示する
 
 
 def load_runs(paths):
-    """ファイルを読み、プレイごとの出来事のリストを返す."""
+    """ファイルを読み、プレイごとの出来事のリストを返す。"""
     runs = []
     for path in paths:
         with open(path, encoding="utf-8") as file:
@@ -30,7 +30,7 @@ def load_runs(paths):
 
 
 def summarize(run):
-    """1回のプレイを集計した dict を返す."""
+    """1回のプレイを集計した dict を返す。"""
     last = run[-1]
     # 結果を決める出来事 (クリアや死亡の後に、終了の "quit" が続くこともある)
     end = next((e for e in reversed(run) if e["event"] in ("victory", "death")), last)

@@ -1,4 +1,4 @@
-"""ゲームを自動で何度も遊び、難易度の目安 (クリア率など) を出すボット.
+"""ゲームを自動で何度も遊び、難易度の目安 (クリア率など) を出すボット。
 
 使い方 (リポジトリのルートで):
     uv run tools/bot.py                          # 今の設定で 300 回遊ぶ
@@ -40,7 +40,7 @@ from game import Game
 TRAIT_RANK = ["Drain", "Regen", "Keen", "Sharp", "Fury", "Spikes", "Dodge", "Feast"]
 HEAL_AT = 0.4  # HP がこの割合以下になったら回復アイテムを使う
 MID_FLOORS = range(4, 10)  # 中盤として HP の減り方を記録する階
-MAX_ACTIONS = 30000  # 1回のプレイで行動する上限 (動けなくなったとき用)
+MAX_ACTIONS = 30000  # 1回のプレイで行動を選ぶ回数の上限 (動けなくなったとき用)
 # 素材で特性の段階を上げるのは、成功率がこれ以上のときだけ (人も、特性を失いやすい賭けはしないため)
 RAISE_MIN_CHANCE = 0.5
 STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))
@@ -51,12 +51,12 @@ def distance(a, b):
 
 
 def gear_score(item):
-    """装備の良さ。特性1つを強さ2と同じに数える."""
+    """装備の良さ。特性1つを value の 2 と同じに数える。"""
     return item.value + 2 * len(item.traits)
 
 
 class Bot:
-    """1回のプレイ分の判断をする.
+    """1回のプレイ分の判断をする。
 
     行動のメソッド (drink_potion, attack, organize_inventory, walk と、その中で呼ぶもの) は、
     ターンを使ったら True を返す。ターンを終わらせる (end_player_turn を呼ぶ) のは play だけ。
@@ -74,9 +74,9 @@ class Bot:
         self.lowest_hp = {}  # 階 -> その階で一番減ったときの HP の割合
 
     def play(self):
-        """クリアするか倒れるまで (または MAX_ACTIONS 回まで) 遊ぶ.
+        """クリアするか倒れるまで (または MAX_ACTIONS 回まで) 遊ぶ。
 
-        ターンを使わない行動 (階段を降りる、壁にぶつかる、ボスを倒してクリアする) のあとは、ターンを終わらせずに次の行動を選ぶ。
+        ターンを使わなかったとき (階段を降りた、壁にぶつかった、ボスを倒してクリアした) は、ターンを終わらせない。
         """
         game = self.game
         for _ in range(MAX_ACTIONS):
@@ -87,7 +87,7 @@ class Bot:
                 game.end_player_turn()
 
     def take_turn(self):
-        """行動を1つ行う。上から順に、できるものを選ぶ."""
+        """行動を1つ行う。上から順に、できるものを選ぶ。"""
         if self.drink_potion():
             return True
         enemies = self.adjacent_enemies()
@@ -101,7 +101,7 @@ class Bot:
 
     # --- インベントリ ---
     def drink_potion(self):
-        """HP が減っていたら、回復量の一番小さい回復アイテムを使う."""
+        """HP が最大 HP の HEAL_AT 以下なら、回復量の一番小さい回復アイテムを使う。"""
         player = self.player
         if player.hp > player.max_hp * HEAL_AT:
             return False
@@ -114,7 +114,7 @@ class Bot:
         return True
 
     def organize_inventory(self):
-        """回復以外のインベントリ操作を1つ行う。上から順に、できるものを選ぶ."""
+        """回復以外のインベントリ操作を1つ行う。上から順に、できるものを選ぶ。"""
         return (self.eat_herb()
                 or self.update_gear("weapon", items.WEAPON)
                 or self.update_gear("armor", items.ARMOR)
@@ -123,7 +123,7 @@ class Bot:
                 or self.make_room())
 
     def eat_herb(self):
-        """能力値を上げる草は、持っていればすぐ食べる."""
+        """能力値を上げる草は、持っていればすぐ食べる。"""
         herbs = (items.ATK_UP, items.DEF_UP, items.MAX_HP_UP)
         for item in self.player.inventory.items:
             if item.kind in herbs:
@@ -131,7 +131,7 @@ class Bot:
         return False
 
     def update_gear(self, slot, kind):
-        """一番良い装備を身に着け、2番目に良い装備をそれに合成する."""
+        """一番良い装備を身に着ける。もう身に着けていれば、2番目に良い装備をそれに合成する。"""
         gear = sorted((i for i in self.player.inventory.items if i.kind == kind), key=gear_score, reverse=True)
         if not gear:
             return False
@@ -141,14 +141,14 @@ class Bot:
         return len(gear) >= 2 and self.merge_gear(best, gear[1])
 
     def merge_gear(self, a, b):
-        """同じ部位の装備2つを合成する。特性が枠からあふれるときは TRAIT_RANK で一番後ろの特性を捨てる."""
+        """同じ部位の装備2つを合成する。特性が枠からあふれるときは TRAIT_RANK で一番後ろの特性を捨てる。"""
         over = self.game.traits_over_limit(a, b)
         if over:
             return self.game.combine(a, b, discard=max(over, key=TRAIT_RANK.index))
         return self.game.combine(a, b)
 
     def use_materials(self):
-        """身に着けている装備に、付けられる素材を1つ合成する."""
+        """身に着けている装備に、付けられる素材を1つ合成する。"""
         player = self.player
         inv = player.inventory.items
         for material in [i for i in inv if i.kind == items.MATERIAL]:
@@ -166,14 +166,14 @@ class Bot:
         return False
 
     def worth_raising(self, gear, trait):
-        """素材で特性の段階を上げるか。失敗すると特性が消えるので、成功率が低ければ上げない."""
+        """素材で特性の段階を上げるかどうか。失敗すると特性が消えるので、成功率が低ければ上げない。"""
         level = gear.trait_level(trait)
         if level >= items.max_trait_level(trait):
             return False
         return crafting.stack_chance(trait, level + 1) >= RAISE_MIN_CHANCE
 
     def make_room(self):
-        """バッグがいっぱいなら、Potion をまとめるか素材を1つ捨てる."""
+        """バッグがいっぱいなら、Potion をまとめるか素材を1つ捨てる。"""
         if not self.player.inventory.is_full:
             return False
         if self.combine_two("Potion"):  # Hi-Potion になり、1枠空く
@@ -185,7 +185,7 @@ class Bot:
         return False
 
     def combine_two(self, name):
-        """name のアイテムが2つあれば、その2つを合成する (できる物は crafting.RECIPES を参照)."""
+        """name のアイテムが2つあれば、その2つを合成する (できる物は crafting.RECIPES を参照)。"""
         pair = [i for i in self.player.inventory.items if i.base_name == name][:2]
         return len(pair) == 2 and self.game.combine(*pair)
 
@@ -194,14 +194,14 @@ class Bot:
         return [e for e in self.game.enemies if distance(e, self.player) == 1]
 
     def attack(self, enemies):
-        """enemies (隣の敵) のうち、HP が一番少ないものを攻撃する."""
+        """enemies (隣の敵) のうち、HP が一番少ないものを攻撃する。"""
         enemy = min(enemies, key=lambda e: e.hp)
         # 倒してクリアしたときは False (敵のターンは来ない)
         return self.game.try_move(enemy.x - self.player.x, enemy.y - self.player.y)
 
     # --- 移動 ---
     def walk(self):
-        """目標へ1歩進む。目標がなければ階段へ向かい、階段の上なら降りる."""
+        """目標へ1歩進む。目標がなければ階段へ向かい、階段の上なら降りる。"""
         here = (self.player.x, self.player.y)
         goals = self.choose_goals()
         if goals:
@@ -215,7 +215,7 @@ class Bot:
         return self.step_toward({stairs})
 
     def step_toward(self, goals):
-        """goals のどれかへ1歩進む。たどり着けなければその場で待つ."""
+        """goals のどれかへ1歩進む。たどり着けなければその場で待つ。"""
         step = self.next_step(goals)
         if step is None:
             self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
@@ -223,11 +223,11 @@ class Bot:
         return self.game.try_move(*step)  # 壁にぶつかったときは False (ターンを使わない)
 
     def wait(self):
-        """その場で1ターン待つ."""
+        """その場で1ターン待つ。"""
         return True
 
     def choose_goals(self):
-        """行き先の候補 (マスの集合)。上から順に見て、候補があるものを選ぶ.
+        """行き先のマスの集合。次の順に見て、最初に見つかった種類のマスを行き先にする。
 
         explore: 追う敵 → (最深階なら) ボス → アイテム → まだ見ていない所
         rush: (最深階なら) ボス → アイテム
@@ -254,7 +254,7 @@ class Bot:
         return set()
 
     def chase_target(self):
-        """追いかける敵。追っている敵が生きていればそのまま、いなければ見える敵から一番近いものを選ぶ.
+        """追いかける敵。追っている敵が生きていればそのまま、いなければ見える敵から一番近いものを選ぶ。
 
         見える敵だけを目標にすると、壁で見えたり見えなくなったりする所で
         敵とアイテムの間を往復し続けることがあるので、一度選んだ敵は倒すまで追う。
@@ -268,7 +268,7 @@ class Bot:
         return self.target
 
     def unexplored(self):
-        """まだ見ていない、歩けるマス."""
+        """まだ見ていない、歩けるマス。"""
         dungeon = self.game.dungeon
         return {
             (x, y)
@@ -278,7 +278,7 @@ class Bot:
         }
 
     def next_step(self, goals):
-        """goals のどれかへの最短経路の1歩目 (dx, dy)。たどり着けなければ None (幅優先探索)."""
+        """goals のどれかへの最短経路の1歩目 (dx, dy)。たどり着けなければ None (幅優先探索)。"""
         start = (self.player.x, self.player.y)
         came_from = {start: start}  # マス -> 1つ前のマス (start は自分自身を指す)
         queue = deque([start])
@@ -302,7 +302,7 @@ class Bot:
         self.lowest_hp[floor] = min(ratio, self.lowest_hp.get(floor, ratio))
 
     def note_arrival(self):
-        """最深階で初めて歩く前の能力値を記録する (2回目からは何もしない)."""
+        """最深階で初めて歩く前の能力値を記録する (2回目からは何もしない)。"""
         if self.arrival is None:
             p = self.player
             self.arrival = {
@@ -312,7 +312,7 @@ class Bot:
 
 
 class Stats:
-    """全部のプレイの結果を集めて表示する."""
+    """全部のプレイの結果を集めて表示する。"""
 
     def __init__(self):
         self.runs = 0
@@ -321,7 +321,7 @@ class Stats:
         self.heals_left = 0
         self.clear_hp = []  # クリアしたときの HP の割合
         self.deaths = Counter()  # 倒れた階 -> 回数
-        self.stuck = 0  # MAX_ACTIONS 回行動しても終わらなかったプレイの数
+        self.stuck = 0  # MAX_ACTIONS 回行動を選んでも終わらなかったプレイの数
         self.arrivals = []  # 最深階で初めて歩く前の能力値
         self.mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
 
@@ -365,7 +365,7 @@ def average(values):
 
 
 def run_recorder(file, run):
-    """1回のプレイの出来事を、プレイの番号 "run" を付けて file に書く recorder."""
+    """1回のプレイの出来事を、プレイの番号 "run" を付けて file に書く recorder。"""
     def record(entry):
         extra = {"source": "bot"} if entry["event"] == "start" else {}
         file.write(json.dumps({"run": run, **entry, **extra}) + "\n")
@@ -373,7 +373,7 @@ def run_recorder(file, run):
 
 
 def apply_patches(patches):
-    """--set の "モジュール.名前=値" を反映する."""
+    """--set の "モジュール.名前=値" を反映する。"""
     for patch in patches:
         target, value = patch.split("=", 1)
         module, name = target.rsplit(".", 1)

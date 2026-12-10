@@ -1,4 +1,4 @@
-"""ダンジョン生成と階段."""
+"""ダンジョン生成と階段。"""
 import random
 from collections import deque
 
@@ -18,7 +18,7 @@ class Room:
         return self.x + self.w // 2, self.y + self.h // 2
 
     def intersects(self, other, margin=1):
-        """部屋同士が重なる (または margin 未満の距離で隣接する) なら True."""
+        """部屋同士が重なる (または margin 未満の距離で隣接する) なら True。"""
         return (
             self.x - margin < other.x + other.w
             and other.x - margin < self.x + self.w
@@ -34,7 +34,7 @@ class Room:
 
 
 class Dungeon:
-    """部屋と通路でできた1フロア分のマップ."""
+    """部屋と通路でできた1フロア分のマップ。"""
 
     def __init__(self, width, height, max_rooms=8, min_size=3, max_size=7, has_stairs=True):
         self.width = width
@@ -75,7 +75,7 @@ class Dungeon:
                 self.tiles[y][x] = FLOOR
 
     def _carve_corridor(self, a, b):
-        """2点を L 字の通路でつなぐ."""
+        """2点を L 字の通路でつなぐ。"""
         (x1, y1), (x2, y2) = a, b
         if random.random() < 0.5:
             self._h_tunnel(x1, x2, y1)
@@ -93,7 +93,7 @@ class Dungeon:
             self.tiles[y][x] = FLOOR
 
     def _farthest_room(self):
-        """開始部屋 (rooms[0]) の中心から歩いて最も遠い部屋を返す.
+        """開始部屋 (rooms[0]) の中心から歩いて最も遠い部屋を返す。
 
         通路が交わって近道ができることがあるので、直線距離ではなく歩数で比べる。
         """
@@ -109,7 +109,7 @@ class Dungeon:
         return max(self.rooms[1:], key=lambda room: steps[room.center()])
 
     def _place_stairs(self):
-        """開始部屋から最も遠い部屋に階段を置く."""
+        """開始部屋から最も遠い部屋に階段を置く。"""
         x, y = self.goal_room.random_point()
         self.tiles[y][x] = STAIRS
         self.stairs = (x, y)
@@ -123,7 +123,7 @@ class Dungeon:
 
     # --- 視界 ---
     def compute_fov(self, cx, cy, radius):
-        """(cx, cy) から radius マス以内で、壁にさえぎられずに見えるマスの集合を返す.
+        """(cx, cy) から radius マス以内で、壁にさえぎられずに見えるマスの集合を返す。
 
         見えたマスは explored にも加える。壁そのものは見えるが、その先は見えない。
         """
@@ -140,7 +140,7 @@ class Dungeon:
         return visible
 
     def _has_line_of_sight(self, x1, y1, x2, y2):
-        """2点を結ぶ直線 (ブレゼンハム) の途中に壁がなければ True."""
+        """2点を結ぶ直線 (ブレゼンハム) の途中に壁がなければ True。"""
         dx, dy = abs(x2 - x1), -abs(y2 - y1)
         sx = 1 if x1 < x2 else -1
         sy = 1 if y1 < y2 else -1

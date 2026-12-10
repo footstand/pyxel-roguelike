@@ -1,4 +1,4 @@
-"""キー入力の受け付けと、操作の一覧."""
+"""キー入力の受け付けと、操作の一覧。"""
 import pyxel
 
 from config import LOG_LINES
@@ -40,7 +40,7 @@ ALL_KEYS = [getattr(pyxel, name) for name in dir(pyxel) if name.startswith("KEY_
 
 
 def update(game, ui):
-    """1フレーム分の入力を処理する."""
+    """1フレーム分の入力を処理する。"""
     if ui.notice and any(pyxel.btnp(key) for key in ALL_KEYS):
         ui.notice = None  # 押したキーの処理で新しいメッセージが出れば、この後に出し直す
     if ui.confirm_quit:
@@ -88,7 +88,7 @@ def update(game, ui):
 
 
 def handle_quit_input(game, ui):
-    """終了確認画面の入力。Y で終了、N か ESC で戻る."""
+    """終了確認画面の入力。Y で終了、N か ESC で戻る。"""
     if pyxel.btnp(pyxel.KEY_Y):
         game.quit()
         pyxel.quit()
@@ -97,7 +97,7 @@ def handle_quit_input(game, ui):
 
 
 def handle_player_input(game, ui):
-    """ダンジョン画面の入力。ターンを消費する行動をしたら True を返す."""
+    """ダンジョン画面の入力。ターンを消費する行動をしたら True を返す。"""
     for key, (dx, dy) in MOVE_KEYS.items():
         if pyxel.btnp(key, hold=10, repeat=4):
             return game.try_move(dx, dy)
@@ -114,7 +114,7 @@ def handle_player_input(game, ui):
 
 
 def handle_inventory_input(game, ui):
-    """インベントリ画面の入力。(ターンを消費したか, 開いたままにしたいか) を返す.
+    """インベントリ画面の入力。(ターンを消費したか, 開いたままにしたいか) を返す。
 
     合成でターンを消費したら、結果が見えるよう開いたままにしたい (閉じるかは update がターンの後に決める)。
     それ以外でターンを消費したら閉じる。
@@ -135,7 +135,7 @@ def handle_inventory_input(game, ui):
 
 
 def handle_inventory_keys(game, ui):
-    """インベントリ画面のキーを処理する。(ターンを消費したか, 合成を試したか) を返す."""
+    """インベントリ画面のキーを処理する。(ターンを消費したか, 合成を試したか) を返す。"""
     if ui.trait_choice:
         return handle_trait_choice_input(game, ui), True
     if pyxel.btnp(pyxel.KEY_I) or pyxel.btnp(pyxel.KEY_BACKSPACE):
@@ -162,7 +162,7 @@ def handle_inventory_keys(game, ui):
 
 
 def select_for_combine(game, ui, item):
-    """1回目の C で1つめを選び、2回目の C で合成する。合成できたら True."""
+    """1回目の C で1つめを選び、2回目の C で合成する。合成できたら True。"""
     if ui.combine_first is None:
         ui.combine_first = item
         return False
@@ -178,7 +178,7 @@ def select_for_combine(game, ui, item):
 
 
 def combine(game, ui, first, second, discard=None):
-    """合成し、合成できたら結果のアイテムにカーソルを合わせる."""
+    """合成し、合成できたら結果のアイテムにカーソルを合わせる。"""
     items = game.player.inventory.items
     before = list(items)
     acted = game.combine(first, second, discard)
@@ -193,7 +193,7 @@ def combine(game, ui, first, second, discard=None):
 
 
 def handle_trait_choice_input(game, ui):
-    """捨てる特性を選ぶ画面の入力。選んで合成したら True を返す."""
+    """捨てる特性を選ぶ画面の入力。選んで合成したら True を返す。"""
     first, second, traits = ui.trait_choice
     if pyxel.btnp(pyxel.KEY_I) or pyxel.btnp(pyxel.KEY_BACKSPACE):
         ui.cancel_trait_choice()  # 合成をやめて、インベントリに戻る

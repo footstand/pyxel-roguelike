@@ -1,4 +1,4 @@
-"""ダンジョンの世界の状態と、行動・ターンの進め方 (画面の状態・入力・描画は持たない)."""
+"""ダンジョンの世界の状態と、行動・ターンの進め方 (画面の状態・入力・描画は持たない)。"""
 import random
 
 import crafting
@@ -22,7 +22,7 @@ RECORD_FORMAT = 1
 
 
 def gear_record(item):
-    """プレイ記録に書く装備 (名前と特性)."""
+    """プレイ記録に書く装備 (名前と特性)。"""
     if item is None:
         return None
     return {"name": item.name, "traits": [item.trait_label(t) for t in item.traits]}
@@ -79,11 +79,11 @@ class Game:
         self.visible = self.dungeon.compute_fov(p.x, p.y, FOV_RADIUS)
 
     def can_place_item(self, x, y):
-        """階段の上と、すでにアイテムがある場所には置かない."""
+        """階段の上と、すでにアイテムがある場所には置かない。"""
         return (x, y) != self.dungeon.stairs and self.item_at(x, y) is None
 
     def log(self, text):
-        """メッセージを追加する。表示は最新 LOG_LINES 行なので、それより古いものは捨てる.
+        """メッセージを追加する。表示は最新 LOG_LINES 行なので、それより古いものは捨てる。
 
         画面幅での折り返しは描画側で行う (1つのメッセージは1行以上になるので、LOG_LINES 個あれば足りる)。
         """
@@ -92,7 +92,7 @@ class Game:
         self.log_count += 1
 
     def record(self, event, **fields):
-        """プレイ記録に出来事を1つ書く。その時点のプレイヤーの状態も一緒に書く."""
+        """プレイ記録に出来事を1つ書く。その時点のプレイヤーの状態も一緒に書く。"""
         if self.recorder is None:
             return
         p = self.player
@@ -102,7 +102,7 @@ class Game:
         })
 
     def quit(self):
-        """ゲームを終了する前に呼ぶ。プレイ記録に、終えたときのターン数と状態を残す."""
+        """ゲームを終了する前に呼ぶ。プレイ記録に、終えたときのターン数と状態を残す。"""
         self.record("quit", **self.gear_fields())
 
     def gear_fields(self):
@@ -125,7 +125,7 @@ class Game:
 
     # --- ターン ---
     def end_player_turn(self):
-        """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する."""
+        """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する。"""
         self.turn += 1
         self.enemy_turn()
         self.update_fov()
@@ -155,7 +155,7 @@ class Game:
                     return
 
     def defeat(self, enemy):
-        """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア."""
+        """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア。"""
         p = self.player
         self.enemies.remove(enemy)
         gain = f" +{enemy.exp} EXP" if enemy.exp else ""
@@ -175,7 +175,7 @@ class Game:
             self.record("victory", **self.gear_fields())
 
     def drop_material(self, enemy):
-        """倒れた敵がいたマスに、確率で素材を落とす (アイテムが置けないマスなら落とさない)."""
+        """倒れた敵がいたマスに、確率で素材を落とす (アイテムが置けないマスなら落とさない)。"""
         name = ENEMY_DROPS.get(enemy.name)
         if name is None or random.random() >= DROP_CHANCE:
             return
@@ -210,7 +210,7 @@ class Game:
         return False  # 壁にぶつかった場合はターンを消費しない
 
     def try_descend(self):
-        """階段を降りる。新しいフロアに移るので敵のターンは発生しない."""
+        """階段を降りる。新しいフロアに移るので敵のターンは発生しない。"""
         if (self.player.x, self.player.y) != self.dungeon.stairs:
             self.log("There are no stairs here.")
             return
@@ -221,7 +221,7 @@ class Game:
             self.log("You feel a terrible presence... The Dragon awaits!")
 
     def pick_up(self, report_nothing=False):
-        """足元のアイテムを拾う。拾えたら True を返す."""
+        """足元のアイテムを拾う。拾えたら True を返す。"""
         p = self.player
         item = self.item_at(p.x, p.y)
         if item is None:
@@ -258,7 +258,7 @@ class Game:
         return True
 
     def combine(self, first, second, discard=None):
-        """合成する。ターンを消費したら True を返す。discard は、特性が枠からあふれるときに捨てる特性.
+        """合成する。ターンを消費したら True を返す。discard は、特性が枠からあふれるときに捨てる特性。
 
         レシピのアイテムを初めて作ったら、図鑑に記録する。
         """
@@ -275,5 +275,5 @@ class Game:
         return acted
 
     def traits_over_limit(self, first, second):
-        """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)."""
+        """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)。"""
         return crafting.traits_over_limit(first, second)

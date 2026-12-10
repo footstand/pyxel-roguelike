@@ -1,4 +1,4 @@
-"""アイテム・インベントリ."""
+"""アイテム・インベントリ。"""
 import random
 
 # アイテムの種類
@@ -120,7 +120,7 @@ class Item:
         return f"{self.base_name}+{self.plus}" if self.plus else self.base_name
 
     def set_traits(self, traits, *sources):
-        """特性を traits に置き換える.
+        """特性を traits に置き換える。
 
         段階は、自分と sources に付いていたうちの高い方を引き継ぐ。
         残りターン数は、自分か sources に付いていた分を引き継ぐ。
@@ -137,21 +137,21 @@ class Item:
         self.trait_turns = turns
 
     def trait_level(self, trait):
-        """その特性の段階 (付いていなければ 0)."""
+        """その特性の段階 (付いていなければ 0)。"""
         return self.trait_levels.get(trait, 1) if trait in self.traits else 0
 
     def raise_trait(self, trait):
         self.trait_levels[trait] = self.trait_level(trait) + 1
 
     def trait_label(self, trait):
-        """画面に出す特性の名前 (段階が2以上なら "Keen2" のように数字を付ける)."""
+        """画面に出す特性の名前 (段階が2以上なら "Keen2" のように数字を付ける)。"""
         return trait_label(trait, self.trait_level(trait))
 
     def trait_description(self, trait):
         return TRAITS[trait][1][self.trait_level(trait) - 1]
 
     def wear_trait(self, trait):
-        """ターン数で消える特性の残りを1減らす。消えたら True を返す."""
+        """ターン数で消える特性の残りを1減らす。消えたら True を返す。"""
         if trait not in self.trait_turns:
             return False
         self.trait_turns[trait] -= 1
@@ -182,7 +182,7 @@ class Item:
 
 
 def trait_label(trait, level):
-    """画面に出す特性の名前。段階が2以上なら "Keen2" のように数字を付ける."""
+    """画面に出す特性の名前。段階が2以上なら "Keen2" のように数字を付ける。"""
     return f"{trait}{level}" if level >= 2 else trait
 
 
@@ -191,12 +191,12 @@ def max_trait_level(trait):
 
 
 def healing_trait(item):
-    """装備に付いている回復系の特性 (なければ None)."""
+    """装備に付いている回復系の特性 (なければ None)。"""
     return next((t for t in item.traits if t in HEALING_TRAITS), None)
 
 
 def equipment_label(kind):
-    """メッセージで使う部位の呼び方 ("a weapon" / "armor")."""
+    """メッセージで使う部位の呼び方 ("a weapon" / "armor")。"""
     return "a weapon" if kind == WEAPON else "armor"
 
 
@@ -206,7 +206,7 @@ def make_item(name):
 
 
 def random_item(floor):
-    """フロアに応じたアイテムを1つ作る."""
+    """フロアに応じたアイテムを1つ作る。"""
     candidates = [entry for entry in SPAWN_TABLE if entry[1] <= floor]
     weights = [entry[2] for entry in candidates]
     name = random.choices(candidates, weights)[0][0]
@@ -217,7 +217,7 @@ def random_item(floor):
 
 
 def traits_for(kind):
-    """その種類の装備に付く特性の名前のリスト."""
+    """その種類の装備に付く特性の名前のリスト。"""
     return [name for name, (trait_kind, _) in TRAITS.items() if trait_kind == kind]
 
 
@@ -231,7 +231,7 @@ class Inventory:
         return len(self.items) >= self.capacity
 
     def add(self, item):
-        """入れられたら True。いっぱいなら False."""
+        """入れられたら True。いっぱいなら False。"""
         if self.is_full:
             return False
         self.items.append(item)
@@ -246,7 +246,7 @@ def is_equipped(player, item):
 
 
 def use_item(player, item):
-    """アイテムを使う/装備する。(ログ用メッセージ, ターンを消費したか) を返す."""
+    """アイテムを使う/装備する。(ログ用メッセージ, ターンを消費したか) を返す。"""
     if item.kind == MATERIAL:
         return f"Combine the {item.name} with equipment to use it.", False
     if item.kind == HEAL:
@@ -282,7 +282,7 @@ def _toggle_equip(player, item):
 
 
 def remove_item(player, item):
-    """インベントリから取り除く。装備中なら外す (床には置かない)."""
+    """インベントリから取り除く。装備中なら外す (床には置かない)。"""
     if player.weapon is item:
         player.weapon = None
     if player.armor is item:
