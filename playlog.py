@@ -2,6 +2,7 @@
 
 Game は出来事が起きるたびに recorder(entry) を呼ぶ。entry は dict で、
 turn / floor / event / その出来事の項目 / その時点のプレイヤーの状態 (hp, max_hp, atk, def, lv) を持つ。
+人のプレイでは、PlayLog がプレイ開始からの経過秒数 (elapsed) を足して書く。
 """
 import json
 import os
@@ -26,12 +27,16 @@ class PlayLog:
         self.file = None
         self.pending = []  # ファイルを作るまでためておく行
         self.started = None  # プレイを始めた時刻 (ファイル名にする)
+        self.started_clock = None  # 経過秒数を測る基準 (time.monotonic の値)
 
     def __call__(self, entry):
         if entry["event"] == "start":
             self.close()
             self.started = time.localtime()
+            self.started_clock = time.monotonic()
             entry = {**entry, "source": "human"}
+        elapsed = round(time.monotonic() - self.started_clock, 1)
+        entry = {**entry, "elapsed": elapsed}
         file = self.file
         if file is None:
             self.pending.append(entry)

@@ -6,7 +6,8 @@
     uv run tools/playlog_summary.py logs/bot.jsonl                # ボットの記録 (tools/bot.py --log)
 
 記録の1行は1つの出来事で、turn / floor / event と、その時点のプレイヤーの状態
-(hp, max_hp, atk, def, lv) を持つ。"start" の行から次の "start" の行までが1回のプレイ。
+(hp, max_hp, atk, def, lv) を持つ。人のプレイの記録は、プレイ開始からの経過秒数 (elapsed) も持つ。
+"start" の行から次の "start" の行までが1回のプレイ。
 人のプレイとボットのプレイ ("start" の行の source) は分けて集計する。
 """
 import argparse
@@ -58,9 +59,16 @@ def summarize(run):
         result = f"stopped on floor {end['floor']}"
     return {
         "source": run[0].get("source", "unknown"),
-        "result": result, "turns": end["turn"], "end": end, "lowest": lowest,
+        # プレイ時間 (秒)。クリアや死亡の時点までで、その後の画面を見ていた時間は含めない。
+        # 経過秒数が無い記録 (ボットや古い記録) では None
+        "result": result, "turns": end["turn"], "seconds": end.get("elapsed"), "end": end, "lowest": lowest,
         "arrival": arrival, "taken": taken, "hits": hits, "dodges": dodges, "heals": heals,
     }
+
+
+def play_time(seconds):
+    minutes, seconds = divmod(round(seconds), 60)
+    return f"{minutes}:{seconds:02}"
 
 
 def status(e):
@@ -78,7 +86,8 @@ def gear(e):
 
 
 def print_run(s):
-    print(f"{s['result']}  turns {s['turns']}  heals used {s['heals']}")
+    time = f"  time {play_time(s['seconds'])}" if s["seconds"] is not None else ""
+    print(f"{s['result']}  turns {s['turns']}{time}  heals used {s['heals']}")
     print(f"  end: {status(s['end'])}")
     print(f"  gear: {gear(s['end'])}")
     for floor in sorted(s["arrival"]):
@@ -93,7 +102,10 @@ def print_total(summaries):
     n = len(summaries)
     results = Counter("clear" if s["result"] == "clear" else s["result"].split(" (")[0] for s in summaries)
     print(f"{n} runs: " + ", ".join(f"{k} {v}" for k, v in results.most_common()))
-    print(f"  turns {sum(s['turns'] for s in summaries) / n:.0f}  heals used {sum(s['heals'] for s in summaries) / n:.1f}")
+    timed = [s["seconds"] for s in summaries if s["seconds"] is not None]
+    time = f"  time {play_time(sum(timed) / len(timed))} ({len(timed)} of {n} runs timed)" if timed else ""
+    print(f"  turns {sum(s['turns'] for s in summaries) / n:.0f}{time}  "
+          f"heals used {sum(s['heals'] for s in summaries) / n:.1f}")
     by_floor = defaultdict(list)
     for s in summaries:
         for floor, e in s["arrival"].items():
