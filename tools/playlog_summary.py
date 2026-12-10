@@ -32,6 +32,8 @@ def load_runs(paths):
 def summarize(run):
     """1回のプレイを集計した dict を返す."""
     last = run[-1]
+    # 結果を決める出来事 (クリアや死亡の後に、終了の "quit" が続くこともある)
+    end = next((e for e in reversed(run) if e["event"] in ("victory", "death")), last)
     lowest = {}  # 階 -> その階で一番減ったときの HP の割合
     arrival = {}  # 階 -> 着いたときの状態
     taken = Counter()  # 敵の名前 -> 受けたダメージの合計
@@ -48,15 +50,15 @@ def summarize(run):
             taken[e["enemy"]] += e["damage"]
         elif e["event"] == "use" and e.get("kind") == "heal":
             heals += 1
-    if last["event"] == "victory":
+    if end["event"] == "victory":
         result = "clear"
-    elif last["event"] == "death":
-        result = f"died on floor {last['floor']} ({last['killed_by']})"
+    elif end["event"] == "death":
+        result = f"died on floor {end['floor']} ({end['killed_by']})"
     else:
-        result = f"stopped on floor {last['floor']}"
+        result = f"stopped on floor {end['floor']}"
     return {
         "source": run[0].get("source", "unknown"),
-        "result": result, "turns": last["turn"], "last": last, "lowest": lowest,
+        "result": result, "turns": end["turn"], "end": end, "lowest": lowest,
         "arrival": arrival, "taken": taken, "hits": hits, "dodges": dodges, "heals": heals,
     }
 
@@ -77,8 +79,8 @@ def gear(e):
 
 def print_run(s):
     print(f"{s['result']}  turns {s['turns']}  heals used {s['heals']}")
-    print(f"  end: {status(s['last'])}")
-    print(f"  gear: {gear(s['last'])}")
+    print(f"  end: {status(s['end'])}")
+    print(f"  gear: {gear(s['end'])}")
     for floor in sorted(s["arrival"]):
         e = s["arrival"][floor]
         print(f"  floor {floor:2}: arrive {status(e)}  lowest HP {s['lowest'][floor]:.0%}")

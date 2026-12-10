@@ -21,6 +21,7 @@
 import argparse
 import ast
 import importlib
+import inspect
 import json
 import os
 import random
@@ -284,6 +285,8 @@ def main():
     mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
     log_file = None
     if args.log:
+        if "recorder" not in inspect.signature(Game).parameters:
+            parser.error("--log: this version of the game cannot write play logs")
         os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
         log_file = open(args.log, "w", encoding="utf-8")
     for run in range(args.runs):

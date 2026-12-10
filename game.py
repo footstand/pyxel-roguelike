@@ -101,6 +101,10 @@ class Game:
             "hp": p.hp, "max_hp": p.max_hp, "atk": p.atk, "def": p.defense, "lv": p.level,
         })
 
+    def quit(self):
+        """ゲームを終了する前に呼ぶ。プレイ記録に、終えたときのターン数と状態を残す."""
+        self.record("quit", **self.gear_fields())
+
     def gear_fields(self):
         return {"weapon": gear_record(self.player.weapon), "armor": gear_record(self.player.armor)}
 
@@ -142,7 +146,7 @@ class Game:
             # 死亡の判定を先にする (Spikes で敵と相打ちになっても、Feast で生き返ったりクリアになったりしない)
             if not self.player.is_alive:
                 self.game_over = True
-                self.log("You died... Press R to restart.")
+                self.log("You died... Press R to restart, or Q to quit.")
                 self.record("death", killed_by=enemy.name, **self.gear_fields())
                 return
             if not enemy.is_alive:
@@ -167,7 +171,7 @@ class Game:
         self.drop_material(enemy)
         if enemy.is_boss:
             self.victory = True
-            self.log("You conquered the dungeon! Press R to play again.")
+            self.log("You conquered the dungeon! Press R to play again, or Q to quit.")
             self.record("victory", **self.gear_fields())
 
     def drop_material(self, enemy):

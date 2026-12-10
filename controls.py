@@ -44,7 +44,7 @@ def update(game, ui):
     if ui.notice and any(pyxel.btnp(key) for key in ALL_KEYS):
         ui.notice = None  # 押したキーの処理で新しいメッセージが出れば、この後に出し直す
     if ui.confirm_quit:
-        handle_quit_input(ui)
+        handle_quit_input(game, ui)
         return
     if ui.help_open:
         # ヘルプを開いている間はターンを進めない
@@ -65,6 +65,7 @@ def update(game, ui):
     if game.game_over or game.victory:
         # 終わったゲームは失うものがないので、確認せずに終了する
         if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
+            game.quit()
             pyxel.quit()
         if pyxel.btnp(pyxel.KEY_R):
             game.reset()
@@ -86,9 +87,10 @@ def update(game, ui):
             ui.close_inventory()
 
 
-def handle_quit_input(ui):
+def handle_quit_input(game, ui):
     """終了確認画面の入力。Y で終了、N か ESC で戻る."""
     if pyxel.btnp(pyxel.KEY_Y):
+        game.quit()
         pyxel.quit()
     if pyxel.btnp(pyxel.KEY_N) or pyxel.btnp(pyxel.KEY_ESCAPE):
         ui.confirm_quit = False
