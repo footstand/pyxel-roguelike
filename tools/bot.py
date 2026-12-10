@@ -50,6 +50,11 @@ def distance(a, b):
     return abs(a.x - b.x) + abs(a.y - b.y)
 
 
+def gear_score(item):
+    """装備の良さ。特性1つを強さ2と同じに数える."""
+    return item.value + 2 * len(item.traits)
+
+
 class Bot:
     """1回のプレイ分の判断をする.
 
@@ -65,13 +70,13 @@ class Bot:
         self.target = None  # 追いかけている敵 (見えなくなっても倒すまで追う)
         # 集計用
         self.heals_used = 0
-        self.arrival = None  # 最深階で最初に歩いたときの能力値 (dict)
+        self.arrival = None  # 最深階で初めて歩く前の能力値 (dict)
         self.lowest_hp = {}  # 階 -> その階で一番減ったときの HP の割合
 
     def play(self):
         """クリアするか倒れるまで (または MAX_ACTIONS 回まで) 遊ぶ.
 
-        ターンを使わない行動 (階段を降りる、壁にぶつかる) のあとは、ターンを終わらせずに次の行動を選ぶ。
+        ターンを使わない行動 (階段を降りる、壁にぶつかる、ボスを倒してクリアする) のあとは、ターンを終わらせずに次の行動を選ぶ。
         """
         game = self.game
         for _ in range(MAX_ACTIONS):
@@ -91,18 +96,10 @@ class Bot:
         if self.organize_inventory():
             return True
         if self.game.floor == LAST_FLOOR:
-            self.note_arrival()  # 最深階で最初に歩く前の能力値を記録する
+            self.note_arrival()
         return self.walk()
 
     # --- インベントリ ---
-    def organize_inventory(self):
-        """回復以外のインベントリ操作を1つ行う。上から順に、できるものを選ぶ."""
-        return (self.eat_herb()
-                or self.update_gear("weapon", items.WEAPON)
-                or self.update_gear("armor", items.ARMOR)
-                or self.use_materials()
-                or self.make_room())
-
     def drink_potion(self):
         """HP が減っていたら、回復量の一番小さい回復アイテムを使う."""
         player = self.player
@@ -115,6 +112,15 @@ class Bot:
             return False
         self.heals_used += 1
         return True
+
+    def organize_inventory(self):
+        """回復以外のインベントリ操作を1つ行う。上から順に、できるものを選ぶ."""
+        return (self.eat_herb()
+                or self.update_gear("weapon", items.WEAPON)
+                or self.update_gear("armor", items.ARMOR)
+                or self.use_materials()
+                or self.combine_two("Slime Gel")  # Potion になる
+                or self.make_room())
 
     def eat_herb(self):
         """能力値を上げる草は、持っていればすぐ食べる."""
@@ -132,17 +138,17 @@ class Bot:
         best = gear[0]
         if getattr(self.player, slot) is not best:
             return self.game.use(best)
-        return len(gear) >= 2 and self.combine(best, gear[1])
+        return len(gear) >= 2 and self.merge_gear(best, gear[1])
 
-    def combine(self, a, b):
-        """合成する。特性が枠からあふれるときは TRAIT_RANK で一番後ろの特性を捨てる."""
+    def merge_gear(self, a, b):
+        """同じ部位の装備2つを合成する。特性が枠からあふれるときは TRAIT_RANK で一番後ろの特性を捨てる."""
         over = self.game.traits_over_limit(a, b)
         if over:
             return self.game.combine(a, b, discard=max(over, key=TRAIT_RANK.index))
         return self.game.combine(a, b)
 
     def use_materials(self):
-        """身に着けている装備に付けられる素材を合成し、Slime Gel が2つあれば Potion にする."""
+        """身に着けている装備に、付けられる素材を1つ合成する."""
         player = self.player
         inv = player.inventory.items
         for material in [i for i in inv if i.kind == items.MATERIAL]:
@@ -157,7 +163,7 @@ class Bot:
                 worth_it = len(gear.traits) < items.MAX_TRAITS
             if worth_it and self.game.combine(gear, material):
                 return True
-        return self.combine_two("Slime Gel")  # Potion になる
+        return False
 
     def worth_raising(self, gear, trait):
         """素材で特性の段階を上げるか。失敗すると特性が消えるので、成功率が低ければ上げない."""
@@ -202,7 +208,7 @@ class Bot:
             return self.step_toward(goals)
         stairs = self.game.dungeon.stairs
         if stairs is None:
-            return self.step_toward(set())  # 最深階には階段がない
+            return self.wait()  # 最深階には階段がない
         if here == stairs:
             self.game.try_descend()
             return False  # 新しい階に移るので、敵のターンは来ない
@@ -213,8 +219,12 @@ class Bot:
         step = self.next_step(goals)
         if step is None:
             self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
-            return True  # 待つのもターンを使う
+            return self.wait()
         return self.game.try_move(*step)  # 壁にぶつかったときは False (ターンを使わない)
+
+    def wait(self):
+        """その場で1ターン待つ."""
+        return True
 
     def choose_goals(self):
         """行き先の候補 (マスの集合)。上から順に見て、候補があるものを選ぶ.
@@ -233,11 +243,10 @@ class Bot:
             if bosses:
                 return bosses
         if not self.player.inventory.is_full:
-            # 自分で捨てたアイテムと、足元のアイテム (バッグがいっぱいで拾えなかったもの) には向かわない。
-            # 足元のアイテムを候補にすると、そこへは進めないので、ほかに候補があっても階段へ向かってしまう
+            # 自分で捨てたアイテムには向かわない。足元のアイテム (バッグがいっぱいで拾えなかったもの) は、
+            # もういる所なので行き先にならない
             here = (self.player.x, self.player.y)
-            loot = {(i.x, i.y) for i in game.floor_items
-                    if not any(i is d for d in self.dropped)} - {here}
+            loot = {(i.x, i.y) for i in game.floor_items if i not in self.dropped} - {here}
             if loot:
                 return loot
         if self.style == "explore":
@@ -252,7 +261,7 @@ class Bot:
         """
         game = self.game
         # 階を移ると敵のリストが入れ替わるので、前の階の敵はここで外れる
-        if any(e is self.target for e in game.enemies):
+        if self.target in game.enemies:
             return self.target
         visible = [e for e in game.enemies if (e.x, e.y) in game.visible]
         self.target = min(visible, key=lambda e: distance(e, self.player), default=None)
@@ -293,17 +302,13 @@ class Bot:
         self.lowest_hp[floor] = min(ratio, self.lowest_hp.get(floor, ratio))
 
     def note_arrival(self):
+        """最深階で初めて歩く前の能力値を記録する (2回目からは何もしない)."""
         if self.arrival is None:
             p = self.player
             self.arrival = {
                 "LV": p.level, "ATK": p.atk, "DEF": p.defense, "max HP": p.max_hp,
                 "traits": sum(len(i.traits) for i in (p.weapon, p.armor) if i),
             }
-
-
-def gear_score(item):
-    """装備の良さ。特性1つを強さ2と同じに数える."""
-    return item.value + 2 * len(item.traits)
 
 
 class Stats:
@@ -317,7 +322,7 @@ class Stats:
         self.clear_hp = []  # クリアしたときの HP の割合
         self.deaths = Counter()  # 倒れた階 -> 回数
         self.stuck = 0  # MAX_ACTIONS 回行動しても終わらなかったプレイの数
-        self.arrivals = []  # 最深階に着いたときの能力値
+        self.arrivals = []  # 最深階で初めて歩く前の能力値
         self.mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
 
     def add(self, bot):
@@ -336,7 +341,7 @@ class Stats:
         else:
             self.stuck += 1
 
-    def print(self):
+    def report(self):
         n = self.runs
         print(f"clear {self.clears / n:.0%}  heals used/run {self.heals_used / n:.1f}  "
               f"heals left/run {self.heals_left / n:.1f}  HP at clear {average(self.clear_hp):.0%}")
@@ -345,9 +350,10 @@ class Stats:
                   f"avg {average(self.mid_lowest):.0%}")
         if self.arrivals:
             avg = {key: average([a[key] for a in self.arrivals]) for key in self.arrivals[0]}
-            print(f"at floor {LAST_FLOOR} ({len(self.arrivals)} runs): LV {avg['LV']:.1f}  "
-                  f"ATK {avg['ATK']:.1f}  DEF {avg['DEF']:.1f}  max HP {avg['max HP']:.0f}  "
-                  f"traits {avg['traits']:.1f}")
+            # max HP だけは整数で出す
+            values = "  ".join(f"{key} {value:.0f}" if key == "max HP" else f"{key} {value:.1f}"
+                               for key, value in avg.items())
+            print(f"at floor {LAST_FLOOR} ({len(self.arrivals)} runs): {values}")
         died = dict(sorted(self.deaths.items()))
         if self.stuck:
             died["stuck"] = self.stuck
@@ -400,7 +406,7 @@ def main():
 
     if log_file:
         log_file.close()
-    stats.print()
+    stats.report()
 
 
 if __name__ == "__main__":
