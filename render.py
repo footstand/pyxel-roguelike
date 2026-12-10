@@ -197,21 +197,21 @@ def draw_book(game, writer):
     x, y, w, h = draw_window(writer, f"RECIPE BOOK  {len(known)}/{len(RECIPES)}")
     row_y = y + 30
     sections = [
-        ("BASICS", [(pair, result, 7) for pair, result in basic_rules()]),
+        ("BASICS", [(pair, result, True) for pair, result in basic_rules()]),
         ("RECIPES", [
-            (" + ".join(key), result, 7) if key in known else ("??? + ???", "???", 5)
+            (" + ".join(key), result, True) if key in known else ("??? + ???", "???", False)
             for key, result in RECIPES.items()
         ]),
     ]
     for title, rows in sections:
         writer.draw(x + 10, row_y, title, 10)
         row_y += LINE_H
-        for pair, result, color in rows:
-            writer.draw(x + 18, row_y, pair, color)
-            writer.draw(x + 166, row_y, result, 13 if color == 7 else color)
+        for pair, result, is_known in rows:
+            # 見つけた行は組み合わせを白、結果を灰色に。まだの行は両方とも暗くする
+            writer.draw(x + 18, row_y, pair, 7 if is_known else 5)
+            writer.draw(x + 166, row_y, result, 13 if is_known else 5)
             row_y += LINE_H
         row_y += 4
-    writer.draw(x + 10, row_y + 4, "Mixing items that don't match wastes a turn.", 13)
     pyxel.line(x + 4, y + h - 26, x + w - 5, y + h - 26, 5)
     writer.draw(x + 10, y + h - 20, "B/ESC:close", 13)
 

@@ -35,8 +35,14 @@ HELP_SECTIONS = [
 ]
 
 
+# キーボードのすべてのキー (インベントリの下の欄のメッセージを、どのキーでも消すため)
+ALL_KEYS = [getattr(pyxel, name) for name in dir(pyxel) if name.startswith("KEY_") and name != "KEY_NONE"]
+
+
 def update(game, ui):
     """1フレーム分の入力を処理する."""
+    if ui.notice and any(pyxel.btnp(key) for key in ALL_KEYS):
+        ui.notice = None  # 押したキーの処理で新しいメッセージが出れば、この後に出し直す
     if ui.confirm_quit:
         handle_quit_input(ui)
         return
@@ -102,13 +108,6 @@ def handle_player_input(game, ui):
     return False
 
 
-# インベントリで押したら、下の欄のメッセージを消すキー
-NOTICE_CLEAR_KEYS = (
-    pyxel.KEY_UP, pyxel.KEY_DOWN, pyxel.KEY_W, pyxel.KEY_S, pyxel.KEY_RETURN,
-    pyxel.KEY_Z, pyxel.KEY_X, pyxel.KEY_C, pyxel.KEY_I, pyxel.KEY_BACKSPACE,
-)
-
-
 def handle_inventory_input(game, ui):
     """インベントリ画面の入力。(ターンを消費したか, 開いたままにしたいか) を返す.
 
@@ -117,8 +116,6 @@ def handle_inventory_input(game, ui):
     ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
     下の欄にも出す。
     """
-    if any(pyxel.btnp(key) for key in NOTICE_CLEAR_KEYS):
-        ui.notice = None
     items = game.player.inventory.items
     before = list(items)
     log_count = game.log_count
@@ -177,7 +174,7 @@ def select_for_combine(game, ui, item):
 
 
 def combine(game, ui, first, second, discard=None):
-    """合成し、ターンを消費したら結果のアイテムにカーソルを合わせる (失敗なら1つめに合わせる)."""
+    """合成し、合成できたら結果のアイテムにカーソルを合わせる."""
     items = game.player.inventory.items
     before = list(items)
     acted = game.combine(first, second, discard)

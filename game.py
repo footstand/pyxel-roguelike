@@ -213,7 +213,6 @@ class Game:
         key = crafting.recipe_key(first, second)
         message, acted = crafting.combine(self.player, first, second, discard)
         self.log(message)
-        # レシピにある組み合わせでターンを消費したなら、合成できている
         if acted and key in crafting.RECIPES and key not in self.known_recipes:
             self.known_recipes.add(key)
             self.log("New recipe! Press B to see your recipe book.")

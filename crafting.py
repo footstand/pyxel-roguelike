@@ -48,10 +48,7 @@ def basic_rules():
 
 
 def combine(player, first, second, discard=None):
-    """2つのアイテムを合成する。(ログ用メッセージ, ターンを消費したか) を返す.
-
-    合成できたときのほか、どのルールにも合わない組み合わせを試したときもターンを消費する
-    (レシピを総当たりで探せないようにするため)。
+    """2つのアイテムを合成する。(ログ用メッセージ, 合成できたか) を返す。合成できたらターンを消費する.
 
     1. 同じ部位の装備どうし: first が強化され、second はなくなる
        (second の強さの半分 (最低 1) だけ上がり、second の特性が first に移る。
@@ -100,7 +97,7 @@ def combine(player, first, second, discard=None):
 
     result_name = RECIPES.get(recipe_key(first, second))
     if result_name is None:
-        return f"The {first.name} and {second.name} don't mix. You waste a turn.", True
+        return f"The {first.name} and {second.name} don't mix.", False
     items = player.inventory.items
     index = items.index(first)
     remove_item(player, first)
