@@ -3,10 +3,10 @@ import pyxel
 
 from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
-from crafting import RECIPES, basic_rules
+from crafting import RECIPES, basic_rules, raise_preview
 from dungeon import STAIRS, WALL
 from entities import exp_for_level
-from items import MAX_TRAITS, TRAITS, is_equipped
+from items import MAX_TRAITS, TRAITS, is_equipped, trait_label
 
 
 NOTICE_LINES = 4  # インベントリの下の欄に出せるメッセージの行数
@@ -127,16 +127,19 @@ def draw_inventory(game, ui, writer):
             off = inactive_traits(game.player, item)
             # カーソル行は背景が色 1 で、色 5 だと溶け込むので灰色にする
             off_color = 13 if i == ui.cursor else 5
-            tx = x + w - 28 - writer.width(" ".join(item.traits))
-            for trait in item.traits:
-                tx = writer.draw(tx, row_y, trait, off_color if trait in off else 6) + writer.width(" ")
+            labels = [item.trait_label(trait) for trait in item.traits]
+            tx = x + w - 28 - writer.width(" ".join(labels))
+            for trait, label in zip(item.traits, labels):
+                tx = writer.draw(tx, row_y, label, off_color if trait in off else 6) + writer.width(" ")
         if is_first:
             writer.draw(x + w - 20, row_y, "*", 10)  # 合成の1つめの印
     # 下の欄: 選んでいるアイテムの説明と特性 (合成中は1行目に合成の案内を出す)
     pyxel.line(x + 4, y + h - 88, x + w - 5, y + h - 88, 5)
     if ui.trait_choice:  # 捨てる特性を選んでいる間は、その特性の説明を出す
-        trait = ui.trait_choice[2][ui.trait_cursor]
-        writer.draw(x + 10, y + h - 82, f"{trait}: {TRAITS[trait][1]}", 6)
+        first, second, traits = ui.trait_choice
+        trait = traits[ui.trait_cursor]
+        level = choice_level(first, second, trait)
+        writer.draw(x + 10, y + h - 82, f"{trait_label(trait, level)}: {TRAITS[trait][1][level - 1]}", 6)
         draw_trait_choice(ui, writer)
         return
     if ui.notice:  # 合成の結果や失敗の理由 (ログはこの窓に隠れるので、ここに出す)
@@ -148,14 +151,25 @@ def draw_inventory(game, ui, writer):
         writer.draw(x + 10, y + h - 82, f"Combine {ui.combine_first.name} with?", 10)
     elif inventory.items:
         writer.draw(x + 10, y + h - 82, inventory.items[ui.cursor].describe(), 6)
-    if inventory.items and not ui.notice:
+    # 特性の段階を上げる合成なら、選ぶ前に成功率を出す (特性の説明のかわりに)
+    preview = None
+    if ui.combine_first and inventory.items and not ui.notice:
+        preview = raise_preview(ui.combine_first, inventory.items[ui.cursor])
+    if preview:
+        trait, level, chance = preview
+        text = f"{trait_label(trait, level)} -> {trait_label(trait, level + 1)}: {round(chance * 100)}%"
+        writer.draw(x + 10, y + h - 68, text, 13 if chance >= 1 else 9)
+        if chance < 1:
+            writer.draw(x + 10, y + h - 54, f"If it fails, {trait} is lost.", 9)
+    elif inventory.items and not ui.notice:
         item = inventory.items[ui.cursor]
         off = inactive_traits(game.player, item)
         for i, trait in enumerate(item.traits):
+            label = item.trait_label(trait)
             if trait in off:
-                text, color = f"{trait} (off): Only 1 healing trait works.", 5
+                text, color = f"{label} (off): Only 1 healing trait works.", 5
             else:
-                text, color = f"{trait}: {TRAITS[trait][1]}", 13
+                text, color = f"{label}: {item.trait_description(trait)}", 13
                 if trait in item.trait_turns:  # ターン数で消える特性は残りも出す
                     text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
             writer.draw(x + 10, y + h - 68 + i * LINE_H, text, color)
@@ -175,7 +189,7 @@ def inactive_traits(player, item):
 
 def draw_trait_choice(ui, writer):
     """合成で特性が枠からあふれたとき、捨てる特性を選ぶ小さなウィンドウ."""
-    traits = ui.trait_choice[2]
+    first, second, traits = ui.trait_choice
     w, h = 240, 64 + len(traits) * LINE_H
     x, y = (SCREEN_W - w) // 2, 67  # アイテムの行の境目に合わせ、下の説明欄には重ねない
     pyxel.rect(x, y, w, h, 0)
@@ -187,8 +201,13 @@ def draw_trait_choice(ui, writer):
         if i == ui.trait_cursor:
             pyxel.rect(x + 3, row_y - 1, w - 6, LINE_H, 1)
             writer.draw(x + 10, row_y, ">", 10)
-        writer.draw(x + 24, row_y, trait, 7)
+        writer.draw(x + 24, row_y, trait_label(trait, choice_level(first, second, trait)), 7)
     writer.draw(x + 10, y + h - 18, "ENTER:discard  I:cancel", 13)
+
+
+def choice_level(first, second, trait):
+    """捨てる特性を選ぶ画面での、特性の段階 (合成すると高い方が残る。素材の特性は 1)."""
+    return max(first.trait_level(trait), second.trait_level(trait), 1)
 
 
 def draw_book(game, writer):
