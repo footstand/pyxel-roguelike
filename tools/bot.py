@@ -6,6 +6,7 @@
     uv run tools/bot.py --set game.DROP_CHANCE=0  # 設定値を差し替えて比べる
     uv run tools/bot.py --style rush             # 敵を追わず、アイテムを拾ったら階段へ向かう
     uv run tools/bot.py --log logs/bot.jsonl     # プレイ記録を書く (全部のプレイを1ファイルに、"run" で区別する)
+    uv run tools/bot.py --jobs 1                 # 並列にせず1つのプロセスで遊ぶ (デバッグ用)
 
 遊び方 (--style):
     explore (標準): 見える敵を追いかけて倒し、フロアを歩き回ってから階段へ向かう。人の遊び方に近い
@@ -17,11 +18,15 @@
 ボットはアイテムの場所を最初から知っているなど人と同じではないので、
 数字そのものより、設定を変えたときの差を見るのに使う。
 ゲームを変えたときの差を見るときは、変える前にも走らせて結果を残しておく。
+
+プレイは CPU のコア数だけ並列に遊ぶ。乱数の種はプレイの番号ごとに --seed から決めるので、
+並列にする数を変えても結果は同じになる。
 """
 import argparse
 import ast
 import importlib
 import json
+import multiprocessing
 import os
 import random
 import sys
@@ -44,6 +49,7 @@ MAX_ACTIONS = 30000  # 1回のプレイで行動を選ぶ回数の上限 (動け
 # 素材で特性の段階を上げるのは、成功率がこれ以上のときだけ (人も、特性を失いやすい賭けはしないため)
 RAISE_MIN_CHANCE = 0.5
 STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))
+SETTINGS = {}  # play_one が使う設定 (init_worker が入れる)
 
 
 def distance(a, b):
@@ -72,6 +78,8 @@ class Bot:
         self.heals_used = 0
         self.arrival = None  # 最深階で初めて歩く前の能力値 (dict)
         self.lowest_hp = {}  # 階 -> その階で一番減ったときの HP の割合
+        self.walkable = set()  # 今の階の歩けるマス (unexplored で使う)
+        self.walkable_dungeon = None  # walkable を作った階のダンジョン
 
     def play(self):
         """クリアするか倒れるまで (または MAX_ACTIONS 回まで) 遊ぶ。
@@ -268,14 +276,20 @@ class Bot:
         return self.target
 
     def unexplored(self):
-        """まだ見ていない、歩けるマス。"""
+        """まだ見ていない、歩けるマス。
+
+        歩けるマスは階ごとに1回だけ数え、毎ターンはそこから見たマスを引く。
+        """
         dungeon = self.game.dungeon
-        return {
-            (x, y)
-            for y in range(dungeon.height)
-            for x in range(dungeon.width)
-            if dungeon.is_walkable(x, y) and (x, y) not in dungeon.explored
-        }
+        if self.walkable_dungeon is not dungeon:
+            self.walkable_dungeon = dungeon
+            self.walkable = {
+                (x, y)
+                for y in range(dungeon.height)
+                for x in range(dungeon.width)
+                if dungeon.is_walkable(x, y)
+            }
+        return self.walkable - dungeon.explored
 
     def next_step(self, goals):
         """goals のどれかへの最短経路の1歩目 (dx, dy)。たどり着けなければ None (幅優先探索)。"""
@@ -325,19 +339,19 @@ class Stats:
         self.arrivals = []  # 最深階で初めて歩く前の能力値
         self.mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
 
-    def add(self, bot):
-        game, player = bot.game, bot.player
+    def add(self, result):
+        """1回のプレイの結果 (play_one が返す dict) を加える。"""
         self.runs += 1
-        self.heals_used += bot.heals_used
-        self.heals_left += sum(1 for i in player.inventory.items if i.kind == items.HEAL)
-        self.mid_lowest += [ratio for floor, ratio in bot.lowest_hp.items() if floor in MID_FLOORS]
-        if bot.arrival:
-            self.arrivals.append(bot.arrival)
-        if game.victory:
+        self.heals_used += result["heals_used"]
+        self.heals_left += result["heals_left"]
+        self.mid_lowest += [ratio for floor, ratio in result["lowest_hp"].items() if floor in MID_FLOORS]
+        if result["arrival"]:
+            self.arrivals.append(result["arrival"])
+        if result["outcome"] == "clear":
             self.clears += 1
-            self.clear_hp.append(player.hp / player.max_hp)
-        elif game.game_over:
-            self.deaths[game.floor] += 1
+            self.clear_hp.append(result["hp_ratio"])
+        elif result["outcome"] == "died":
+            self.deaths[result["floor"]] += 1
         else:
             self.stuck += 1
 
@@ -364,12 +378,48 @@ def average(values):
     return sum(values) / max(1, len(values))
 
 
-def run_recorder(file, run):
-    """1回のプレイの出来事を、プレイの番号 "run" を付けて file に書く recorder。"""
+def run_recorder(lines, run):
+    """1回のプレイの出来事を、プレイの番号 "run" を付けた JSON の行にして lines に加える recorder。"""
     def record(entry):
         extra = {"source": "bot"} if entry["event"] == "start" else {}
-        file.write(json.dumps({"run": run, **entry, **extra}) + "\n")
+        lines.append(json.dumps({"run": run, **entry, **extra}) + "\n")
     return record
+
+
+def init_worker(patches, seed, style, log):
+    """並列に遊ぶプロセスの準備。--set を反映し、play_one が使う設定を覚える。"""
+    global SETTINGS
+    apply_patches(patches)
+    SETTINGS = {"seed": seed, "style": style, "log": log}
+
+
+def play_one(run):
+    """run 番目のプレイを遊び、(結果の dict, プレイ記録の行のリスト) を返す。
+
+    乱数の種は --seed とプレイの番号から決めるので、どのプロセスで何番目に遊んでも同じプレイになる。
+    """
+    random.seed(f"{SETTINGS['seed']}-{run}")
+    lines = []
+    game = Game(recorder=run_recorder(lines, run) if SETTINGS["log"] else None)
+    bot = Bot(game, SETTINGS["style"])
+    bot.play()
+    player = bot.player
+    if game.victory:
+        outcome = "clear"
+    elif game.game_over:
+        outcome = "died"
+    else:
+        outcome = "stuck"
+    result = {
+        "outcome": outcome,
+        "floor": game.floor,
+        "hp_ratio": player.hp / player.max_hp,
+        "heals_used": bot.heals_used,
+        "heals_left": sum(1 for i in player.inventory.items if i.kind == items.HEAL),
+        "lowest_hp": bot.lowest_hp,
+        "arrival": bot.arrival,
+    }
+    return result, lines
 
 
 def apply_patches(patches):
@@ -387,22 +437,32 @@ def main():
     parser.add_argument("--style", choices=["explore", "rush"], default="explore", help="遊び方")
     parser.add_argument("--set", action="append", default=[], metavar="MODULE.NAME=VALUE")
     parser.add_argument("--log", metavar="PATH", help="プレイ記録 (JSON Lines) を書くファイル")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
+                        help="並列に遊ぶプロセスの数 (標準は CPU のコア数)")
     args = parser.parse_args()
-
-    apply_patches(args.set)
-    random.seed(args.seed)
 
     log_file = None
     if args.log:
         os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
         log_file = open(args.log, "w", encoding="utf-8")
 
+    settings = (args.set, args.seed, args.style, bool(args.log))
     stats = Stats()
-    for run in range(args.runs):
-        game = Game(recorder=run_recorder(log_file, run) if log_file else None)
-        bot = Bot(game, args.style)
-        bot.play()
-        stats.add(bot)
+    runs = range(args.runs)
+    if args.jobs <= 1:
+        init_worker(*settings)
+        results = map(play_one, runs)
+        pool = None
+    else:
+        pool = multiprocessing.Pool(args.jobs, initializer=init_worker, initargs=settings)
+        results = pool.imap(play_one, runs)  # 結果はプレイの番号の順に返る
+    for result, lines in results:
+        stats.add(result)
+        if log_file:
+            log_file.writelines(lines)
+    if pool:
+        pool.close()
+        pool.join()
 
     if log_file:
         log_file.close()
