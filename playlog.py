@@ -15,29 +15,44 @@ def write_line(file, entry):
 
 
 class PlayLog:
-    """人のプレイ用の recorder。"start" の出来事が来るたびに (R でやり直したときも) 新しいファイルを開く.
+    """人のプレイ用の recorder。"start" の出来事が来るたびに (R でやり直したときも) 新しいプレイとして記録する.
 
+    ファイルは最初のターンが終わってから作る (やり直してすぐ終えたときに、空に近いファイルを残さない)。
     途中でゲームを終えても、そこまでの行が残るよう1行ごとに書き出す。
     """
 
     def __init__(self, directory=LOG_DIR):
         self.directory = directory
         self.file = None
+        self.pending = []  # ファイルを作るまでためておく行
+        self.started = None  # プレイを始めた時刻 (ファイル名にする)
 
     def __call__(self, entry):
         if entry["event"] == "start":
-            self.open()
+            self.close()
+            self.started = time.localtime()
             entry = {**entry, "source": "human"}
         if self.file is None:
-            return
-        write_line(self.file, entry)
+            self.pending.append(entry)
+            if entry["turn"] == 0:  # まだ1ターンも終えていない
+                return
+            self.open()
+            lines, self.pending = self.pending, []
+        else:
+            lines = [entry]
+        for line in lines:
+            write_line(self.file, line)
         self.file.flush()
 
-    def open(self):
+    def close(self):
         if self.file:
             self.file.close()
+        self.file = None
+        self.pending = []
+
+    def open(self):
         os.makedirs(self.directory, exist_ok=True)
-        stamp = time.strftime("%Y%m%d-%H%M%S")
+        stamp = time.strftime("%Y%m%d-%H%M%S", self.started)
         path = os.path.join(self.directory, f"{stamp}.jsonl")
         count = 1
         while os.path.exists(path):  # 同じ秒にやり直したときは上書きしない

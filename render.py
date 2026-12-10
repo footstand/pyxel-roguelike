@@ -21,9 +21,9 @@ def draw(game, ui, writer):
     if ui.inventory_open:
         draw_inventory(game, ui, writer)
     if game.game_over:
-        draw_dialog(writer, 8, "GAME OVER", 8, "PRESS R TO RESTART", 7)
+        draw_dialog(writer, 8, "GAME OVER", 8, "R:RESTART  Q:QUIT", 7)
     if game.victory:
-        draw_dialog(writer, 10, "YOU WIN!", 10, "PRESS R TO PLAY AGAIN", 7)
+        draw_dialog(writer, 10, "YOU WIN!", 10, "R:PLAY AGAIN  Q:QUIT", 7)
     if ui.book_open:
         draw_book(game, writer)
     if ui.help_open:

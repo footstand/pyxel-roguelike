@@ -62,13 +62,16 @@ def update(game, ui):
     if pyxel.btnp(pyxel.KEY_B):
         ui.book_open = True
         return
-    if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
-        ui.confirm_quit = True
-        return
     if game.game_over or game.victory:
+        # 終わったゲームは失うものがないので、確認せずに終了する
+        if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
+            pyxel.quit()
         if pyxel.btnp(pyxel.KEY_R):
             game.reset()
             ui.close_inventory()
+        return
+    if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.KEY_Q):
+        ui.confirm_quit = True
         return
     if ui.inventory_open:
         acted, keep_open = handle_inventory_input(game, ui)
