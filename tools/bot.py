@@ -111,8 +111,10 @@ class Bot:
         heals = [i for i in player.inventory.items if i.kind == items.HEAL]
         if not heals:
             return False
+        if not self.game.use(min(heals, key=lambda i: i.value)):
+            return False
         self.heals_used += 1
-        return self.game.use(min(heals, key=lambda i: i.value))
+        return True
 
     def eat_herb(self):
         """能力値を上げる草は、持っていればすぐ食べる."""
@@ -145,7 +147,8 @@ class Bot:
         inv = player.inventory.items
         for material in [i for i in inv if i.kind == items.MATERIAL]:
             trait = items.MATERIAL_TRAITS[material.base_name]
-            gear = player.weapon if items.TRAITS[trait][0] == items.WEAPON else player.armor
+            gear_kind, _descriptions = items.TRAITS[trait]
+            gear = player.weapon if gear_kind == items.WEAPON else player.armor
             if not gear:
                 continue
             if trait in gear.traits:
@@ -154,8 +157,7 @@ class Bot:
                 worth_it = len(gear.traits) < items.MAX_TRAITS
             if worth_it and self.game.combine(gear, material):
                 return True
-        gels = [i for i in inv if i.base_name == "Slime Gel"]
-        return len(gels) >= 2 and self.game.combine(gels[0], gels[1])
+        return self.combine_two("Slime Gel")  # Potion になる
 
     def worth_raising(self, gear, trait):
         """素材で特性の段階を上げるか。失敗すると特性が消えるので、成功率が低ければ上げない."""
@@ -168,15 +170,18 @@ class Bot:
         """バッグがいっぱいなら、Potion をまとめるか素材を1つ捨てる."""
         if not self.player.inventory.is_full:
             return False
-        inv = self.player.inventory.items
-        potions = [i for i in inv if i.base_name == "Potion"]
-        if len(potions) >= 2 and self.game.combine(potions[0], potions[1]):
+        if self.combine_two("Potion"):  # Hi-Potion になり、1枠空く
             return True
-        for material in [i for i in inv if i.kind == items.MATERIAL]:
+        for material in [i for i in self.player.inventory.items if i.kind == items.MATERIAL]:
             if self.game.drop(material):
                 self.dropped.append(material)
                 return True
         return False
+
+    def combine_two(self, name):
+        """name のアイテムが2つあれば、その2つを合成する (できる物は crafting.RECIPES を参照)."""
+        pair = [i for i in self.player.inventory.items if i.base_name == name][:2]
+        return len(pair) == 2 and self.game.combine(*pair)
 
     # --- 戦闘 ---
     def adjacent_enemies(self):
@@ -212,25 +217,29 @@ class Bot:
         return self.game.try_move(*step)  # 壁にぶつかったときは False (ターンを使わない)
 
     def choose_goals(self):
-        """行き先の候補 (マスの集合)。goal_candidates のうち、空でない最初のもの."""
-        return next((goals for goals in self.goal_candidates() if goals), set())
-
-    def goal_candidates(self):
-        """行き先の候補を優先度の高い順に出す.
+        """行き先の候補 (マスの集合)。上から順に見て、候補があるものを選ぶ.
 
         explore: 追う敵 → (最深階なら) ボス → アイテム → まだ見ていない所
         rush: (最深階なら) ボス → アイテム
+        どれもなければ空 (walk が階段へ向かう)。
         """
         game = self.game
         if self.style == "explore":
             enemy = self.chase_target()
-            yield {(enemy.x, enemy.y)} if enemy else set()
+            if enemy:
+                return {(enemy.x, enemy.y)}
         if game.floor == LAST_FLOOR:
-            yield {(e.x, e.y) for e in game.enemies if e.is_boss}
+            bosses = {(e.x, e.y) for e in game.enemies if e.is_boss}
+            if bosses:
+                return bosses
         if not self.player.inventory.is_full:
-            yield {(i.x, i.y) for i in game.floor_items if not any(i is d for d in self.dropped)}
+            # 自分で捨てたアイテムは拾いに行かない
+            loot = {(i.x, i.y) for i in game.floor_items if not any(i is d for d in self.dropped)}
+            if loot:
+                return loot
         if self.style == "explore":
-            yield self.unexplored()
+            return self.unexplored()
+        return set()
 
     def chase_target(self):
         """追いかける敵。追っている敵が生きていればそのまま、いなければ見える敵から一番近いものを選ぶ.
@@ -303,7 +312,8 @@ class Stats:
         self.heals_used = 0
         self.heals_left = 0
         self.clear_hp = []  # クリアしたときの HP の割合
-        self.deaths = Counter()  # 倒れた階 (動けなくなったときは "stuck") -> 回数
+        self.deaths = Counter()  # 倒れた階 -> 回数
+        self.stuck = 0  # MAX_ACTIONS 回行動しても終わらなかったプレイの数
         self.arrivals = []  # 最深階に着いたときの能力値
         self.mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
 
@@ -321,7 +331,7 @@ class Stats:
         elif game.game_over:
             self.deaths[game.floor] += 1
         else:
-            self.deaths["stuck"] += 1
+            self.stuck += 1
 
     def print(self):
         n = self.runs
@@ -335,8 +345,9 @@ class Stats:
             print(f"at floor {LAST_FLOOR} ({len(self.arrivals)} runs): LV {avg['LV']:.1f}  "
                   f"ATK {avg['ATK']:.1f}  DEF {avg['DEF']:.1f}  max HP {avg['max HP']:.0f}  "
                   f"traits {avg['traits']:.1f}")
-        floors = sorted(k for k in self.deaths if k != "stuck")
-        died = {k: self.deaths[k] for k in floors + ["stuck"] if self.deaths[k]}
+        died = dict(sorted(self.deaths.items()))
+        if self.stuck:
+            died["stuck"] = self.stuck
         print("died on floor:", died)
 
 
