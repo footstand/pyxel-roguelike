@@ -86,6 +86,9 @@ MATERIAL_TRAITS = {
     "Wraith Dust": "Drain",
 }
 TRAIT_CHANCE = 0.3  # 床に落ちる装備に特性が1つ付く確率
+# 床に落ちる装備に回復系の特性が付き始めるフロア (Troll Blood を落とす Troll が出始める階)。
+# 序盤に回復系の特性を拾うと、その後がほとんど危なくなくなるため
+HEALING_TRAIT_FLOOR = 6
 
 # 床に落ちるアイテム: name, 出現する最小フロア, 出やすさ
 # (Hi-Potion と Life Herb は合成でしか作れない。素材は敵が落とす)
@@ -212,7 +215,8 @@ def random_item(floor):
     name = random.choices(candidates, weights)[0][0]
     item = make_item(name)
     if item.is_equipment and random.random() < TRAIT_CHANCE:
-        item.set_traits([random.choice(traits_for(item.kind))])
+        traits = [t for t in traits_for(item.kind) if floor >= HEALING_TRAIT_FLOOR or t not in HEALING_TRAITS]
+        item.set_traits([random.choice(traits)])
     return item
 
 
