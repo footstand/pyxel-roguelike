@@ -35,6 +35,7 @@ class PlayLog:
             self.started = time.localtime()
             self.started_clock = time.monotonic()
             entry = {**entry, "source": "human"}
+        assert self.started_clock is not None, "the first entry must be a start event"
         elapsed = round(time.monotonic() - self.started_clock, 1)
         entry = {**entry, "elapsed": elapsed}
         file = self.file
