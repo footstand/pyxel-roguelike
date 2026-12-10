@@ -61,17 +61,18 @@ def distance(a, b):
 class Bot:
     """1回のプレイ分の判断をする.
 
-    行動を決めるメソッドは、ターンを使ったら True を返す。
+    行動のメソッド (drink_potion, attack, organize_inventory, walk と、その中で呼ぶもの) は、
+    ターンを使ったら True を返す。ターンを終わらせる (end_player_turn を呼ぶ) のは play だけ。
     """
 
-    def __init__(self, game: "Game", items: ModuleType, last_floor: int,
+    def __init__(self, game: "Game", items_module: ModuleType, last_floor: int,
                  style: Literal["explore", "rush"] = "explore"):
         self.game = game
         self.player = game.player
-        self.items = items  # items モジュール (--game で選んだ版のもの)
+        self.items_module = items_module  # --game で選んだ版の items モジュール
         self.last_floor = last_floor
         self.style = style
-        self.material = getattr(items, "MATERIAL", None)  # 素材がない古い版では None
+        self.material_kind = getattr(items_module, "MATERIAL", None)  # 素材がない古い版では None
         self.dropped = []  # 自分で捨てたアイテム (拾いに行かない)
         self.target = None  # 追いかけている敵 (見えなくなっても倒すまで追う)
         # 集計用
@@ -82,30 +83,36 @@ class Bot:
     def play(self):
         """クリアするか倒れるまで (または MAX_ACTIONS 回まで) 遊ぶ.
 
-        1ターンには、インベントリの操作 → 隣の敵への攻撃 → 移動 のうち最初にできるものを1つ行う。
+        ターンを使わない行動 (階段を降りる、壁にぶつかる) のあとは、ターンを終わらせずに次の行動を選ぶ。
         """
         game = self.game
         for _ in range(MAX_ACTIONS):
             if game.game_over or game.victory:
                 return
             self.note_hp()
-            if self.inventory_action():
+            if self.take_turn():
                 game.end_player_turn()
-            elif self.adjacent_enemies():
-                self.attack()
-            else:
-                self.walk()
 
-    # --- インベントリ ---
-    def inventory_action(self):
-        """ターンを使うインベントリ操作を1つ行う (優先度の高い順に試す)."""
+    def take_turn(self):
+        """行動を1つ行う。上から順に、できるものを選ぶ."""
         if self.drink_potion():
             return True
-        if self.adjacent_enemies():
-            return False  # 戦闘中は回復以外しない
+        enemies = self.adjacent_enemies()
+        if enemies:
+            return self.attack(enemies)  # 戦闘中は、回復以外のインベントリ操作をしない
+        if self.organize_inventory():
+            return True
+        if self.game.floor == self.last_floor:
+            self.note_arrival()  # 最深階で最初に歩く前の能力値を記録する
+        return self.walk()
+
+    # --- インベントリ ---
+    def organize_inventory(self):
+        """回復以外のインベントリ操作を1つ行う。上から順に、できるものを選ぶ."""
+        items_module = self.items_module
         return (self.eat_herb()
-                or self.update_gear("weapon", self.items.WEAPON)
-                or self.update_gear("armor", self.items.ARMOR)
+                or self.update_gear("weapon", items_module.WEAPON)
+                or self.update_gear("armor", items_module.ARMOR)
                 or self.use_materials()
                 or self.make_room())
 
@@ -114,7 +121,7 @@ class Bot:
         player = self.player
         if player.hp > player.max_hp * HEAL_AT:
             return False
-        heals = [i for i in player.inventory.items if i.kind == self.items.HEAL]
+        heals = [i for i in player.inventory.items if i.kind == self.items_module.HEAL]
         if not heals:
             return False
         self.heals_used += 1
@@ -122,7 +129,8 @@ class Bot:
 
     def eat_herb(self):
         """能力値を上げる草は、持っていればすぐ食べる."""
-        herbs = (self.items.ATK_UP, self.items.DEF_UP, self.items.MAX_HP_UP)
+        items_module = self.items_module
+        herbs = (items_module.ATK_UP, items_module.DEF_UP, items_module.MAX_HP_UP)
         for item in self.player.inventory.items:
             if item.kind in herbs:
                 return self.game.use(item)
@@ -148,19 +156,19 @@ class Bot:
 
     def use_materials(self):
         """身に着けている装備に付けられる素材を合成し、Slime Gel が2つあれば Potion にする."""
-        if not self.material:
+        if not self.material_kind:
             return False
-        player, items = self.player, self.items
+        player, items_module = self.player, self.items_module
         inv = player.inventory.items
-        for material in [i for i in inv if i.kind == self.material]:
-            trait = items.MATERIAL_TRAITS[material.base_name]
-            gear = player.weapon if items.TRAITS[trait][0] == items.WEAPON else player.armor
+        for material in [i for i in inv if i.kind == self.material_kind]:
+            trait = items_module.MATERIAL_TRAITS[material.base_name]
+            gear = player.weapon if items_module.TRAITS[trait][0] == items_module.WEAPON else player.armor
             if not gear:
                 continue
             if trait in gear.traits:
                 worth_it = self.worth_raising(gear, trait)
             else:
-                worth_it = len(gear.traits) < items.MAX_TRAITS
+                worth_it = len(gear.traits) < items_module.MAX_TRAITS
             if worth_it and self.game.combine(gear, material):
                 return True
         gels = [i for i in inv if i.base_name == "Slime Gel"]
@@ -171,10 +179,10 @@ class Bot:
 
         段階がない古い版では上げない。
         """
-        if not hasattr(self.items, "max_trait_level"):
+        if not hasattr(self.items_module, "max_trait_level"):
             return False
         level = gear.trait_level(trait)
-        if level >= self.items.max_trait_level(trait):
+        if level >= self.items_module.max_trait_level(trait):
             return False
         crafting = importlib.import_module("crafting")  # --game で選んだ版のもの
         return crafting.stack_chance(trait, level + 1) >= RAISE_MIN_CHANCE
@@ -187,7 +195,7 @@ class Bot:
         potions = [i for i in inv if i.base_name == "Potion"]
         if len(potions) >= 2 and self.game.combine(potions[0], potions[1]):
             return True
-        for material in [i for i in inv if i.kind == self.material]:
+        for material in [i for i in inv if i.kind == self.material_kind]:
             if self.game.drop(material):
                 self.dropped.append(material)
                 return True
@@ -197,32 +205,34 @@ class Bot:
     def adjacent_enemies(self):
         return [e for e in self.game.enemies if distance(e, self.player) == 1]
 
-    def attack(self):
-        """隣の敵のうち、HP が一番少ないものを攻撃する."""
-        enemy = min(self.adjacent_enemies(), key=lambda e: e.hp)
-        if self.game.try_move(enemy.x - self.player.x, enemy.y - self.player.y):
-            self.game.end_player_turn()
+    def attack(self, enemies):
+        """enemies (隣の敵) のうち、HP が一番少ないものを攻撃する."""
+        enemy = min(enemies, key=lambda e: e.hp)
+        # 倒してクリアしたときは False (敵のターンは来ない)
+        return self.game.try_move(enemy.x - self.player.x, enemy.y - self.player.y)
 
     # --- 移動 ---
     def walk(self):
         """目標へ1歩進む。目標がなければ階段へ向かい、階段の上なら降りる."""
-        game, player = self.game, self.player
-        here = (player.x, player.y)
-        if game.floor == self.last_floor:
-            self.note_arrival()
+        here = (self.player.x, self.player.y)
         goals = self.choose_goals() - {here}
-        stairs = game.dungeon.stairs
-        if not goals and stairs:
-            if here == stairs:
-                game.try_descend()
-                return
-            goals = {stairs}
+        if goals:
+            return self.step_toward(goals)
+        stairs = self.game.dungeon.stairs
+        if stairs is None:
+            return self.step_toward(set())  # 最深階には階段がない
+        if here == stairs:
+            self.game.try_descend()
+            return False  # 新しい階に移るので、敵のターンは来ない
+        return self.step_toward({stairs})
+
+    def step_toward(self, goals):
+        """goals のどれかへ1歩進む。たどり着けなければその場で待つ."""
         step = self.next_step(goals)
         if step is None:
             self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
-            game.end_player_turn()  # 行き先がないのでその場で待つ
-        elif game.try_move(*step):
-            game.end_player_turn()
+            return True  # 待つのもターンを使う
+        return self.game.try_move(*step)  # 壁にぶつかったときは False (ターンを使わない)
 
     def choose_goals(self):
         """行き先の候補 (マスの集合)。goal_candidates のうち、空でない最初のもの."""
@@ -310,8 +320,8 @@ def gear_score(item):
 class Stats:
     """全部のプレイの結果を集めて表示する."""
 
-    def __init__(self, items: ModuleType, last_floor: int):
-        self.items = items
+    def __init__(self, items_module: ModuleType, last_floor: int):
+        self.items_module = items_module
         self.last_floor = last_floor
         self.runs = 0
         self.clears = 0
@@ -326,7 +336,7 @@ class Stats:
         game, player = bot.game, bot.player
         self.runs += 1
         self.heals_used += bot.heals_used
-        self.heals_left += sum(1 for i in player.inventory.items if i.kind == self.items.HEAL)
+        self.heals_left += sum(1 for i in player.inventory.items if i.kind == self.items_module.HEAL)
         self.mid_lowest += [ratio for floor, ratio in bot.lowest_hp.items() if floor in MID_FLOORS]
         if bot.arrival:
             self.arrivals.append(bot.arrival)
