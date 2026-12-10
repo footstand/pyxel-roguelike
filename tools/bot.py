@@ -141,9 +141,15 @@ class Bot:
         for m in [i for i in inv if i.kind == self.material]:
             trait = I.MATERIAL_TRAITS[m.base_name]
             target = p.weapon if I.TRAITS[trait][0] == I.WEAPON else p.armor
-            if target and trait not in target.traits and len(target.traits) < I.MAX_TRAITS:
-                if g.combine(target, m):
-                    return True
+            if not target:
+                continue
+            if trait in target.traits:
+                # 段階を上げられるなら、失敗して特性が消えることがあっても上げる (段階がない古い版では何もしない)
+                can_use = hasattr(I, "max_trait_level") and target.trait_level(trait) < I.max_trait_level(trait)
+            else:
+                can_use = len(target.traits) < I.MAX_TRAITS
+            if can_use and g.combine(target, m):
+                return True
         gels = [i for i in inv if i.base_name == "Slime Gel"]
         return len(gels) >= 2 and g.combine(gels[0], gels[1])
 

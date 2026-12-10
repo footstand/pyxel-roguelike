@@ -116,15 +116,14 @@ def handle_inventory_input(game, ui):
     ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
     下の欄にも出す。
     """
-    items = game.player.inventory.items
-    before = list(items)
     log_count = game.log_count
     acted, combining = handle_inventory_keys(game, ui)
     new_messages = game.log_count - log_count
     if new_messages and (combining or not acted):
-        # 合成できたら材料が1つ以上なくなる。何もなくならなければ失敗なので色を変える
-        succeeded = any(item not in items for item in before)
-        ui.show_notice(game.messages[-min(new_messages, LOG_LINES):], 11 if succeeded else 9)
+        # うまくいったら緑、できなかったときや特性の段階上げに失敗したときはオレンジ
+        # (ここに来るのは、合成を試したときか、ターンを消費しなかったとき)
+        went_well = acted and game.combine_went_well
+        ui.show_notice(game.messages[-min(new_messages, LOG_LINES):], 11 if went_well else 9)
     if acted and not combining:
         ui.close_inventory()
     return acted, acted and combining

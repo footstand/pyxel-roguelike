@@ -32,17 +32,43 @@ ITEM_DATA = {
     "Wraith Dust": ("*", 6, MATERIAL, 0),
 }
 
-# 装備の特性: name -> (付く装備の種類, 説明)
-# 同じ部位の装備どうしを合成すると、後に選んだ方の特性が先に選んだ方へ移る
+# 装備の特性: name -> (付く装備の種類, 段階ごとの説明)
+# 同じ部位の装備どうしを合成すると、後に選んだ方の特性が先に選んだ方へ移る。
+# 素材で同じ特性を重ねると段階が上がる (説明の数が、その特性の最高の段階)。
+# 段階ごとの強さは entities.py の定数にある
 TRAITS = {
-    "Drain": (WEAPON, "Heals 1/5 of damage dealt (max 3)."),
-    "Keen": (WEAPON, "1 in 5 hits deal double damage."),
-    "Sharp": (WEAPON, "Your hits ignore enemy DEF."),
-    "Fury": (WEAPON, "ATK +3 while HP is half or less."),
-    "Spikes": (ARMOR, "Attackers take half the damage."),
-    "Regen": (ARMOR, "Heals 1 HP every 6 turns."),
-    "Dodge": (ARMOR, "1 in 5 enemy attacks miss."),
-    "Feast": (ARMOR, "Heals 3 HP per enemy defeated."),
+    "Drain": (WEAPON, (
+        "Heals 1/5 of damage dealt (max 2).",
+        "Heals 1/4 of damage dealt (max 3).",
+        "Heals 1/3 of damage dealt (max 4).",
+    )),
+    "Keen": (WEAPON, (
+        "1 in 5 hits deal double damage.",
+        "1 in 4 hits deal double damage.",
+        "1 in 3 hits deal double damage.",
+    )),
+    "Sharp": (WEAPON, ("Your hits ignore enemy DEF.",)),
+    "Fury": (WEAPON, (
+        "ATK +3 while HP is half or less.",
+        "ATK +5 while HP is half or less.",
+        "ATK +7 while HP is half or less.",
+    )),
+    "Spikes": (ARMOR, (
+        "Attackers take 1/2 the damage.",
+        "Attackers take 3/4 the damage.",
+        "Attackers take the full damage.",
+    )),
+    "Regen": (ARMOR, (
+        "Heals 1 HP every 6 turns.",
+        "Heals 1 HP every 5 turns.",
+        "Heals 1 HP every 4 turns.",
+    )),
+    "Dodge": (ARMOR, (
+        "1 in 6 enemy attacks miss.",
+        "1 in 5 enemy attacks miss.",
+        "1 in 4 enemy attacks miss.",
+    )),
+    "Feast": (ARMOR, ("Heals 3 HP per enemy defeated.",)),
 }
 MAX_TRAITS = 3  # 1つの装備に付けられる特性の数
 # 回復系の特性。1つの装備に1つまでしか付けられず、武器と防具を合わせても1つしか効かない
@@ -84,6 +110,7 @@ class Item:
         self.value = value  # 回復量・上昇量など、種類ごとの効果の大きさ
         self.plus = 0  # 合成で強化された量 (装備のみ)
         self.traits = []  # 特性の名前 (装備のみ。TRAITS を参照)
+        self.trait_levels = {}  # 特性の段階 (1 から。素材で重ねると上がる)
         self.trait_turns = {}  # TRAIT_TURNS にある特性の残りターン数
         self.x = 0  # 床に落ちているときの位置
         self.y = 0
@@ -93,14 +120,35 @@ class Item:
         return f"{self.base_name}+{self.plus}" if self.plus else self.base_name
 
     def set_traits(self, traits, *sources):
-        """特性を traits に置き換える。残りターン数は、自分か sources に付いていた分を引き継ぐ."""
+        """特性を traits に置き換える.
+
+        段階は、自分と sources に付いていたうちの高い方を引き継ぐ。
+        残りターン数は、自分か sources に付いていた分を引き継ぐ。
+        """
         turns = {}
+        levels = {}
         for trait in traits:
+            levels[trait] = max([i.trait_level(trait) for i in (self, *sources)] + [1])
             if trait in TRAIT_TURNS:
                 owners = [i for i in (self, *sources) if trait in i.trait_turns]
                 turns[trait] = owners[0].trait_turns[trait] if owners else TRAIT_TURNS[trait]
         self.traits = list(traits)
+        self.trait_levels = levels
         self.trait_turns = turns
+
+    def trait_level(self, trait):
+        """その特性の段階 (付いていなければ 0)."""
+        return self.trait_levels.get(trait, 1) if trait in self.traits else 0
+
+    def raise_trait(self, trait):
+        self.trait_levels[trait] = self.trait_level(trait) + 1
+
+    def trait_label(self, trait):
+        """画面に出す特性の名前 (段階が2以上なら "Keen2" のように数字を付ける)."""
+        return trait_label(trait, self.trait_level(trait))
+
+    def trait_description(self, trait):
+        return TRAITS[trait][1][self.trait_level(trait) - 1]
 
     def wear_trait(self, trait):
         """ターン数で消える特性の残りを1減らす。消えたら True を返す."""
@@ -129,8 +177,17 @@ class Item:
             return f"Weapon. ATK +{self.value} while equipped."
         if self.kind == MATERIAL:
             trait = MATERIAL_TRAITS[self.base_name]
-            return f"Material. Adds {trait} to {equipment_label(TRAITS[trait][0])}."
+            return f"Material. Adds or raises {trait} on {equipment_label(TRAITS[trait][0])}."
         return f"Armor. DEF +{self.value} while equipped."
+
+
+def trait_label(trait, level):
+    """画面に出す特性の名前。段階が2以上なら "Keen2" のように数字を付ける."""
+    return f"{trait}{level}" if level >= 2 else trait
+
+
+def max_trait_level(trait):
+    return len(TRAITS[trait][1])
 
 
 def healing_trait(item):

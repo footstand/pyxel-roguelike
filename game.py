@@ -22,6 +22,7 @@ class Game:
         # 作ったことのあるレシピ (crafting.RECIPES のキー)。R でやり直しても忘れない
         self.known_recipes = set()
         self.log_count = 0  # これまでに出したメッセージの数 (画面側が、行動で増えた分を知るため)
+        self.combine_went_well = False  # 最後の合成がうまくいったか (特性の段階上げの失敗は False)
         self.reset()
 
     # --- 状態管理 ---
@@ -206,12 +207,12 @@ class Game:
         return True
 
     def combine(self, first, second, discard=None):
-        """合成する。discard は、特性が枠からあふれるときに捨てる特性.
+        """合成する。ターンを消費したら True を返す。discard は、特性が枠からあふれるときに捨てる特性.
 
         レシピのアイテムを初めて作ったら、図鑑に記録する。
         """
         key = crafting.recipe_key(first, second)
-        message, acted = crafting.combine(self.player, first, second, discard)
+        message, acted, self.combine_went_well = crafting.combine(self.player, first, second, discard)
         self.log(message)
         if acted and key in crafting.RECIPES and key not in self.known_recipes:
             self.known_recipes.add(key)
