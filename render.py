@@ -58,10 +58,22 @@ def draw_items(game, writer):
             writer.glyph(item.x, item.y, item.char, item.color, clear=True)
 
 
+# ボスは残りHPが減ると色が変わる (残りの割合がこれ以下なら, 色)。弱っていくのが見て分かるように
+BOSS_HP_COLORS = ((0.25, 8), (0.5, 9))
+
+
+def entity_color(entity):
+    if getattr(entity, "is_boss", False):
+        for ratio, color in BOSS_HP_COLORS:
+            if entity.hp <= entity.max_hp * ratio:
+                return color
+    return entity.color
+
+
 def draw_entities(game, writer):
     for entity in game.enemies + [game.player]:
         if (entity.x, entity.y) in game.visible:
-            writer.glyph(entity.x, entity.y, entity.char, entity.color, clear=True)
+            writer.glyph(entity.x, entity.y, entity.char, entity_color(entity), clear=True)
 
 
 def draw_status(game, writer):

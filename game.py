@@ -118,7 +118,8 @@ class Game:
         """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア."""
         p = self.player
         self.enemies.remove(enemy)
-        self.log(f"The {enemy.name} is defeated. +{enemy.exp} EXP")
+        gain = f" +{enemy.exp} EXP" if enemy.exp else ""
+        self.log(f"The {enemy.name} is defeated.{gain}")
         for level in p.gain_exp(enemy.exp):
             self.log(f"Level up! You are now level {level}.")
         if p.has_trait("Feast"):

@@ -202,12 +202,20 @@ ENEMY_TYPES = [
 ]
 
 
+# 2階進むごとに敵に足される能力値
+FLOOR_HP_BONUS = 2
+FLOOR_ATK_BONUS = 1.5
+
+
 def spawn_enemy(x, y, floor):
     """フロアに応じた敵を1体作る。深い階ほど少し強くなる."""
     candidates = [t for t in ENEMY_TYPES if t[-2] <= floor <= t[-1]]
     name, char, color, hp, atk, defense, exp, sight, _, _ = random.choice(candidates)
     bonus = (floor - 1) // 2
-    return Enemy(x, y, name, char, color, hp + bonus * 2, atk + bonus, defense, exp + bonus, sight)
+    return Enemy(
+        x, y, name, char, color,
+        hp + bonus * FLOOR_HP_BONUS, atk + int(bonus * FLOOR_ATK_BONUS), defense, exp + bonus, sight,
+    )
 
 
 # 敵が倒されたときに落とす素材 (ボスは落とさない)
@@ -223,7 +231,7 @@ DROP_CHANCE = 0.1
 
 
 # 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
-BOSS_TYPE = ("Dragon", "D", 14, 200, 24, 4, 0, 10)
+BOSS_TYPE = ("Dragon", "D", 14, 300, 28, 4, 0, 10)
 
 
 def spawn_boss(x, y):
