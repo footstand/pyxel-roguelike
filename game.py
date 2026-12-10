@@ -17,8 +17,21 @@ from entities import (
 from items import make_item, random_item, remove_item, use_item
 
 
+# プレイ記録の形式の版 (項目を変えたら上げる)
+RECORD_FORMAT = 1
+
+
+def gear_record(item):
+    """プレイ記録に書く装備 (名前と特性)."""
+    if item is None:
+        return None
+    return {"name": item.name, "traits": [item.trait_label(t) for t in item.traits]}
+
+
 class Game:
-    def __init__(self):
+    def __init__(self, recorder=None):
+        # 出来事を受け取る関数 (playlog.PlayLog など)。None なら記録しない
+        self.recorder = recorder
         # 作ったことのあるレシピ (crafting.RECIPES のキー)。R でやり直しても忘れない
         self.known_recipes = set()
         self.log_count = 0  # これまでに出したメッセージの数 (画面側が、行動で増えた分を知るため)
@@ -29,9 +42,11 @@ class Game:
     def reset(self):
         self.floor = 1
         self.player = Player()
+        self.turn = 0
         self.messages = []
         self.game_over = False
         self.victory = False
+        self.record("start", format=RECORD_FORMAT)
         self.new_floor()
         self.log(f"Welcome! Defeat the boss on floor {LAST_FLOOR}.")
         self.log("Move:Arrows/WASD  Wait:SPACE  Get:G  Items:I  Stairs:ENTER")
@@ -57,6 +72,7 @@ class Game:
                 item.x, item.y = x, y
                 self.floor_items.append(item)
         self.update_fov()
+        self.record("floor", enemies=len(self.enemies), **self.gear_fields())
 
     def update_fov(self):
         p = self.player
@@ -74,6 +90,23 @@ class Game:
         self.messages.append(text)
         self.messages = self.messages[-LOG_LINES:]
         self.log_count += 1
+
+    def record(self, event, **fields):
+        """プレイ記録に出来事を1つ書く。その時点のプレイヤーの状態も一緒に書く."""
+        if self.recorder is None:
+            return
+        p = self.player
+        self.recorder({
+            "turn": self.turn, "floor": self.floor, "event": event, **fields,
+            "hp": p.hp, "max_hp": p.max_hp, "atk": p.atk, "def": p.defense, "lv": p.level,
+        })
+
+    def quit(self):
+        """ゲームを終了する前に呼ぶ。プレイ記録に、終えたときのターン数と状態を残す."""
+        self.record("quit", **self.gear_fields())
+
+    def gear_fields(self):
+        return {"weapon": gear_record(self.player.weapon), "armor": gear_record(self.player.armor)}
 
     def enemy_in_sight(self):
         return any((enemy.x, enemy.y) in self.visible for enemy in self.enemies)
@@ -93,6 +126,7 @@ class Game:
     # --- ターン ---
     def end_player_turn(self):
         """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する."""
+        self.turn += 1
         self.enemy_turn()
         self.update_fov()
         if not self.game_over:
@@ -101,13 +135,19 @@ class Game:
                 self.log(message)
 
     def enemy_turn(self):
+        p = self.player
         for enemy in list(self.enemies):  # 防具の Spikes で倒れた敵はリストから消える
-            for message in enemy.act(self.player, self.dungeon, self.enemies):
+            adjacent = abs(enemy.x - p.x) + abs(enemy.y - p.y) == 1  # 隣にいる敵は攻撃してくる
+            hp = p.hp
+            for message in enemy.act(p, self.dungeon, self.enemies):
                 self.log(message)
+            if adjacent:  # damage が 0 なら Dodge でかわした
+                self.record("hit_by", enemy=enemy.name, damage=hp - p.hp)
             # 死亡の判定を先にする (Spikes で敵と相打ちになっても、Feast で生き返ったりクリアになったりしない)
             if not self.player.is_alive:
                 self.game_over = True
-                self.log("You died... Press R to restart.")
+                self.log("You died... Press R to restart, or Q to quit.")
+                self.record("death", killed_by=enemy.name, **self.gear_fields())
                 return
             if not enemy.is_alive:
                 self.defeat(enemy)
@@ -118,9 +158,12 @@ class Game:
         """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア."""
         p = self.player
         self.enemies.remove(enemy)
-        self.log(f"The {enemy.name} is defeated. +{enemy.exp} EXP")
+        gain = f" +{enemy.exp} EXP" if enemy.exp else ""
+        self.log(f"The {enemy.name} is defeated.{gain}")
+        self.record("defeat", enemy=enemy.name, exp=enemy.exp)
         for level in p.gain_exp(enemy.exp):
             self.log(f"Level up! You are now level {level}.")
+            self.record("level_up")
         if p.has_trait("Feast"):
             healed = p.heal(FEAST_HEAL)
             if healed:
@@ -128,7 +171,8 @@ class Game:
         self.drop_material(enemy)
         if enemy.is_boss:
             self.victory = True
-            self.log("You conquered the dungeon! Press R to play again.")
+            self.log("You conquered the dungeon! R: play again, Q: quit.")
+            self.record("victory", **self.gear_fields())
 
     def drop_material(self, enemy):
         """倒れた敵がいたマスに、確率で素材を落とす (アイテムが置けないマスなら落とさない)."""
@@ -148,8 +192,10 @@ class Game:
         nx, ny = p.x + dx, p.y + dy
         target = self.enemy_at(nx, ny)
         if target:
+            hp = target.hp
             for message in attack(p, target):
                 self.log(message)
+            self.record("attack", enemy=target.name, damage=hp - target.hp)
             if not target.is_alive:
                 self.defeat(target)
                 if self.victory:
@@ -187,12 +233,16 @@ class Game:
             return False
         self.floor_items.remove(item)
         self.log(f"You pick up the {item.name}.")
+        self.record("pick_up", item=item.name)
         return True
 
     # --- インベントリのアイテム (ターンを消費したら True を返す) ---
     def use(self, item):
+        name = item.name
         message, acted = use_item(self.player, item)
         self.log(message)
+        if acted:
+            self.record("use", item=name, kind=item.kind)
         return acted
 
     def drop(self, item):
@@ -204,6 +254,7 @@ class Game:
         item.x, item.y = p.x, p.y
         self.floor_items.append(item)
         self.log(f"You drop the {item.name}.")
+        self.record("drop", item=item.name)
         return True
 
     def combine(self, first, second, discard=None):
@@ -212,8 +263,12 @@ class Game:
         レシピのアイテムを初めて作ったら、図鑑に記録する。
         """
         key = crafting.recipe_key(first, second)
+        names = (first.name, second.name)
         message, acted, self.combine_went_well = crafting.combine(self.player, first, second, discard)
         self.log(message)
+        if acted:
+            self.record("combine", first=names[0], second=names[1], went_well=self.combine_went_well,
+                        message=message, **self.gear_fields())
         if acted and key in crafting.RECIPES and key not in self.known_recipes:
             self.known_recipes.add(key)
             self.log("New recipe! Press B to see your recipe book.")

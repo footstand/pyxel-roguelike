@@ -9,3 +9,6 @@ venv/
 # VS Code の個人設定（Python 環境の選択など）
 .vscode/settings.json
 .vscode/launch.json
+
+# プレイ記録
+logs/

@@ -6,6 +6,7 @@
     uv run tools/bot.py --set game.DROP_CHANCE=0  # 設定値を差し替えて比べる
     uv run tools/bot.py --game DIR               # 別のフォルダにあるゲーム (古いコミットなど) を遊ぶ
     uv run tools/bot.py --style rush             # 敵を追わず、アイテムを拾ったら階段へ向かう
+    uv run tools/bot.py --log logs/bot.jsonl     # プレイ記録を書く (全部のプレイを1ファイルに、"run" で区別する)
 
 遊び方 (--style):
     explore (標準): 見える敵を追いかけて倒し、フロアを歩き回ってから階段へ向かう。人の遊び方に近い
@@ -20,6 +21,8 @@
 import argparse
 import ast
 import importlib
+import inspect
+import json
 import os
 import random
 import sys
@@ -242,6 +245,14 @@ class Bot:
             self.at_last_floor = (p.level, p.atk, p.defense, p.max_hp, traits)
 
 
+def run_recorder(file, run):
+    """1回のプレイの出来事を、プレイの番号 "run" を付けて file に書く recorder."""
+    def record(entry):
+        extra = {"source": "bot"} if entry["event"] == "start" else {}
+        file.write(json.dumps({"run": run, **entry, **extra}) + "\n")
+    return record
+
+
 def apply_patches(patches):
     for patch in patches:
         target, value = patch.split("=", 1)
@@ -256,6 +267,7 @@ def main():
     parser.add_argument("--game", default=ROOT, help="遊ぶゲームのフォルダ")
     parser.add_argument("--style", choices=["explore", "rush"], default="explore", help="遊び方")
     parser.add_argument("--set", action="append", default=[], metavar="MODULE.NAME=VALUE")
+    parser.add_argument("--log", metavar="PATH", help="プレイ記録 (JSON Lines) を書くファイル")
     args = parser.parse_args()
 
     sys.path.insert(0, os.path.abspath(args.game))
@@ -271,8 +283,18 @@ def main():
     deaths = Counter()
     arrivals = []
     mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
-    for _ in range(args.runs):
-        bot = Bot(Game(), items, LAST_FLOOR, args.style)
+    log_file = None
+    if args.log:
+        if "recorder" not in inspect.signature(Game).parameters:
+            parser.error("--log: this version of the game cannot write play logs")
+        os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
+        log_file = open(args.log, "w", encoding="utf-8")
+    for run in range(args.runs):
+        if log_file:
+            game = Game(recorder=run_recorder(log_file, run))
+        else:
+            game = Game()  # recorder を受け取らない古い版も遊べるように、記録しないときは渡さない
+        bot = Bot(game, items, LAST_FLOOR, args.style)
         bot.play()
         g = bot.g
         mid_lowest += [ratio for floor, ratio in bot.lowest_hp.items() if floor in MID_FLOORS]
@@ -287,6 +309,9 @@ def main():
             deaths[g.floor] += 1
         else:
             deaths["stuck"] += 1
+
+    if log_file:
+        log_file.close()
 
     n = args.runs
     print(f"clear {clears / n:.0%}  heals used/run {heals_used / n:.1f}  heals left/run {heals_left / n:.1f}  "

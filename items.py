@@ -71,7 +71,7 @@ TRAITS = {
     "Feast": (ARMOR, ("Heals 3 HP per enemy defeated.",)),
 }
 MAX_TRAITS = 3  # 1つの装備に付けられる特性の数
-# 回復系の特性。1つの装備に1つまでしか付けられず、武器と防具を合わせても1つしか効かない
+# 回復系の特性。1つの装備に1つまでしか付けられない
 HEALING_TRAITS = ("Drain", "Regen", "Feast")
 # 装備している間のターン数で消える特性: name -> 付いたときの残りターン数
 TRAIT_TURNS = {"Regen": 150}
