@@ -5,8 +5,8 @@ from items import HEALING_TRAITS, Inventory, Item
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
-# DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/4) のダメージは受ける
-MIN_DAMAGE_DIVISOR = 4
+# DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/3) のダメージは受ける
+MIN_DAMAGE_DIVISOR = 3
 
 # 装備の特性の強さ
 CRITICAL_CHANCE = 0.2  # Keen
