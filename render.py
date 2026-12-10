@@ -100,7 +100,7 @@ def draw_status(game, writer):
 
 def draw_window(writer, title):
     """画面中央の大きなウィンドウの枠とタイトルを描き、左上の座標と大きさを返す."""
-    w, h = 280, SCREEN_H - 16
+    w, h = 296, SCREEN_H - 16
     x, y = (SCREEN_W - w) // 2, 8
     pyxel.rect(x, y, w, h, 0)
     pyxel.rectb(x, y, w, h, 7)
@@ -160,9 +160,9 @@ def draw_inventory(game, ui, writer):
                     text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
             writer.draw(x + 10, y + h - 68 + i * LINE_H, text, color)
     if ui.combine_first:
-        writer.draw(x + 10, y + h - 20, "C:combine  B:recipes  I:cancel", 13)
+        writer.draw(x + 10, y + h - 20, "C:combine  B:book  I:cancel", 13)
     else:
-        writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  I:close", 13)
+        writer.draw(x + 10, y + h - 20, "ENTER:use  X:drop  C:combine  B:book  I:close", 13)
 
 
 def inactive_traits(player, item):

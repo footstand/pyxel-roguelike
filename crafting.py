@@ -43,7 +43,7 @@ def basic_rules():
         for herb, (_, _, item_kind, value) in ITEM_DATA.items():
             if item_kind == herb_kind:
                 rules.append((f"{gear} + {herb}", f"{stat} +{value}"))
-    rules.append(("Gear + Material", "Adds a trait"))
+    rules.append(("Gear + Material", "Adds its trait"))  # 素材ごとに決まった特性
     return rules
 
 
