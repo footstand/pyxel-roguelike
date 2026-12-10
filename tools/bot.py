@@ -180,7 +180,7 @@ class Bot:
         """goals のどれかへの最短経路の1歩目 (dx, dy)。たどり着けなければ None."""
         g, p = self.g, self.g.player
         start = (p.x, p.y)
-        prev = {start: None}
+        prev = {start: start}  # マス -> 1つ前のマス (start は自分自身を指す)
         queue = deque([start])
         while queue:
             cur = queue.popleft()

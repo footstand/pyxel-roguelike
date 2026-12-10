@@ -1,7 +1,7 @@
 """プレイヤー・敵・戦闘."""
 import random
 
-from items import HEALING_TRAITS, Inventory
+from items import HEALING_TRAITS, Inventory, Item
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 
@@ -35,8 +35,8 @@ class Entity:
         self.name = name
         self.char = char  # マップ上に表示する1文字
         self.color = color
-        self.max_hp = hp
-        self.hp = hp
+        self.max_hp: int = hp
+        self.hp: int = hp
         self.base_atk = atk
         self.base_defense = defense
 
@@ -72,8 +72,8 @@ class Player(Entity):
         self.level = 1
         self.next_exp = exp_for_level(2)  # 次のレベルに必要な経験値の合計
         self.inventory = Inventory()
-        self.weapon = None
-        self.armor = None
+        self.weapon: Item | None = None
+        self.armor: Item | None = None
         self.regen_turns = 0  # Regen で回復するまでの経過ターン
 
     def gain_exp(self, amount):
@@ -130,7 +130,7 @@ class Player(Entity):
         if self.regen_turns >= REGEN_INTERVAL:
             self.regen_turns = 0
             self.heal(1)
-        if self.armor.wear_trait("Regen"):
+        if self.armor and self.armor.wear_trait("Regen"):
             return f"The Regen on your {self.armor.name} wears off."
         return None
 
