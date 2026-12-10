@@ -4,6 +4,7 @@ from items import (
     ATK_UP,
     DEF_UP,
     HEALING_TRAITS,
+    ITEM_DATA,
     MATERIAL,
     MATERIAL_TRAITS,
     MAX_TRAITS,
@@ -16,6 +17,7 @@ from items import (
 )
 
 # 合成レシピ: 材料2つ (名前のアルファベット順) -> できるアイテム
+# プレイヤーには、一度作るまで図鑑で "??? + ???" と見える
 RECIPES = {
     ("Potion", "Potion"): "Hi-Potion",
     ("Hi-Potion", "Hi-Potion"): "Elixir",
@@ -26,9 +28,27 @@ RECIPES = {
 # 装備を強化できる草: 装備の種類 -> 草の種類
 UPGRADE_HERBS = {WEAPON: ATK_UP, ARMOR: DEF_UP}
 
+# 図鑑で使う部位の名前と、強化で上がる能力
+GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
+
+
+def basic_rules():
+    """図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果) のリスト.
+
+    combine の 1〜3 のルールを、UPGRADE_HERBS と ITEM_DATA から作る。
+    """
+    rules = [(f"{gear} + {gear}", "Upgrade + traits") for gear, _ in GEAR_NAMES.values()]
+    for kind, herb_kind in UPGRADE_HERBS.items():
+        gear, stat = GEAR_NAMES[kind]
+        for herb, (_, _, item_kind, value) in ITEM_DATA.items():
+            if item_kind == herb_kind:
+                rules.append((f"{gear} + {herb}", f"{stat} +{value}"))
+    rules.append(("Gear + Material", "Adds its trait"))  # 素材ごとに決まった特性
+    return rules
+
 
 def combine(player, first, second, discard=None):
-    """2つのアイテムを合成する。(ログ用メッセージ, 合成できたか) を返す.
+    """2つのアイテムを合成する。(ログ用メッセージ, 合成できたか) を返す。合成できたらターンを消費する.
 
     1. 同じ部位の装備どうし: first が強化され、second はなくなる
        (second の強さの半分 (最低 1) だけ上がり、second の特性が first に移る。
@@ -75,8 +95,7 @@ def combine(player, first, second, discard=None):
         if equipment.is_equipment and material.kind == MATERIAL:
             return _apply_material(player, equipment, material, discard)
 
-    key = tuple(sorted((first.base_name, second.base_name)))
-    result_name = RECIPES.get(key)
+    result_name = RECIPES.get(recipe_key(first, second))
     if result_name is None:
         return f"The {first.name} and {second.name} don't mix.", False
     items = player.inventory.items
@@ -86,6 +105,11 @@ def combine(player, first, second, discard=None):
     result = make_item(result_name)
     items.insert(min(index, len(items)), result)  # 1つめの材料があった位置に入れる
     return f"You make a {result.name}!", True
+
+
+def recipe_key(first, second):
+    """RECIPES を引くときのキー (2つの名前をアルファベット順に並べたもの)."""
+    return tuple(sorted((first.base_name, second.base_name)))
 
 
 def _is_equipment_pair(first, second):
