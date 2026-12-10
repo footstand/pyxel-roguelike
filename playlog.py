@@ -32,17 +32,18 @@ class PlayLog:
             self.close()
             self.started = time.localtime()
             entry = {**entry, "source": "human"}
-        if self.file is None:
+        file = self.file
+        if file is None:
             self.pending.append(entry)
             if entry["turn"] == 0:  # まだ1ターンも終えていない
                 return
-            self.open()
+            file = self.open()
             lines, self.pending = self.pending, []
         else:
             lines = [entry]
         for line in lines:
-            write_line(self.file, line)
-        self.file.flush()
+            write_line(file, line)
+        file.flush()
 
     def close(self):
         if self.file:
@@ -51,6 +52,7 @@ class PlayLog:
         self.pending = []
 
     def open(self):
+        assert self.started is not None, "the first entry must be a start event"
         os.makedirs(self.directory, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S", self.started)
         path = os.path.join(self.directory, f"{stamp}.jsonl")
@@ -59,3 +61,4 @@ class PlayLog:
             count += 1
             path = os.path.join(self.directory, f"{stamp}_{count}.jsonl")
         self.file = open(path, "w", encoding="utf-8")
+        return self.file
