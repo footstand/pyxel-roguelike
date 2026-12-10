@@ -197,7 +197,7 @@ class Bot:
     def walk(self):
         """目標へ1歩進む。目標がなければ階段へ向かい、階段の上なら降りる."""
         here = (self.player.x, self.player.y)
-        goals = self.choose_goals() - {here}
+        goals = self.choose_goals()
         if goals:
             return self.step_toward(goals)
         stairs = self.game.dungeon.stairs
@@ -233,8 +233,11 @@ class Bot:
             if bosses:
                 return bosses
         if not self.player.inventory.is_full:
-            # 自分で捨てたアイテムは拾いに行かない
-            loot = {(i.x, i.y) for i in game.floor_items if not any(i is d for d in self.dropped)}
+            # 自分で捨てたアイテムと、足元のアイテム (バッグがいっぱいで拾えなかったもの) には向かわない。
+            # 足元のアイテムを候補にすると、そこへは進めないので、ほかに候補があっても階段へ向かってしまう
+            here = (self.player.x, self.player.y)
+            loot = {(i.x, i.y) for i in game.floor_items
+                    if not any(i is d for d in self.dropped)} - {here}
             if loot:
                 return loot
         if self.style == "explore":
