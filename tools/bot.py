@@ -282,7 +282,10 @@ def main():
     deaths = Counter()
     arrivals = []
     mid_lowest = []  # 中盤の各階で一番減ったときの HP の割合
-    log_file = open(args.log, "w", encoding="utf-8") if args.log else None
+    log_file = None
+    if args.log:
+        os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
+        log_file = open(args.log, "w", encoding="utf-8")
     for run in range(args.runs):
         if log_file:
             game = Game(recorder=run_recorder(log_file, run))

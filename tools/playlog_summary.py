@@ -7,6 +7,7 @@
 
 記録の1行は1つの出来事で、turn / floor / event と、その時点のプレイヤーの状態
 (hp, max_hp, atk, def, lv) を持つ。"start" の行から次の "start" の行までが1回のプレイ。
+人のプレイとボットのプレイ ("start" の行の source) は分けて集計する。
 """
 import argparse
 import json
@@ -54,6 +55,7 @@ def summarize(run):
     else:
         result = f"stopped on floor {last['floor']}"
     return {
+        "source": run[0].get("source", "unknown"),
         "result": result, "turns": last["turn"], "last": last, "lowest": lowest,
         "arrival": arrival, "taken": taken, "hits": hits, "dodges": dodges, "heals": heals,
     }
@@ -112,15 +114,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("paths", nargs="+", help="プレイ記録のファイル")
     args = parser.parse_args()
-    summaries = [summarize(run) for run in load_runs(args.paths)]
-    if not summaries:
+    groups = defaultdict(list)  # source -> そのプレイの集計
+    for run in load_runs(args.paths):
+        s = summarize(run)
+        groups[s["source"]].append(s)
+    if not groups:
         print("no records")
         return
-    if len(summaries) <= SHOW_EACH_RUN:
-        for s in summaries:
-            print_run(s)
-    if len(summaries) > 1:
-        print_total(summaries)
+    for source, summaries in groups.items():
+        if len(groups) > 1:
+            print(f"== {source} ==")
+        if len(summaries) <= SHOW_EACH_RUN:
+            for s in summaries:
+                print_run(s)
+        if len(summaries) > 1:
+            print_total(summaries)
 
 
 if __name__ == "__main__":

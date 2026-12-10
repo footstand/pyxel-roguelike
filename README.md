@@ -254,7 +254,7 @@ uv run tools/playlog_summary.py logs/20261210-153000.jsonl  # 1回のプレイ
 uv run tools/playlog_summary.py logs/*.jsonl                 # 人のプレイをまとめて
 ```
 
-ボットも `--log` で同じ形式の記録を書けます。全部のプレイが1つのファイルに入り、各行の `run` でプレイを区別します。人とボットの記録を同じ集計で比べられます。
+ボットも `--log` で同じ形式の記録を書けます。全部のプレイが1つのファイルに入り、各行の `run` でプレイを区別します。集計ツールに人とボットの記録を一緒に渡すと、それぞれを分けて集計し、並べて表示します。
 
 ```
 uv run tools/bot.py --runs 300 --log logs/bot.jsonl
