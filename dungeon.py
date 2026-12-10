@@ -6,6 +6,12 @@ WALL = 0
 FLOOR = 1
 STAIRS = 2
 
+# 視界の 8 つの扇形。扇形内の座標 (dx, dy) をマップの向きに変える係数 (xx, xy, yx, yy)
+OCTANTS = [
+    (1, 0, 0, 1), (0, 1, 1, 0), (0, -1, 1, 0), (-1, 0, 0, 1),
+    (-1, 0, 0, -1), (0, -1, -1, 0), (0, 1, -1, 0), (1, 0, 0, -1),
+]
+
 
 class Room:
     def __init__(self, x, y, w, h):
@@ -126,34 +132,51 @@ class Dungeon:
         """(cx, cy) から radius マス以内で、壁にさえぎられずに見えるマスの集合を返す。
 
         見えたマスは explored にも加える。壁そのものは見えるが、その先は見えない。
+        視界を 8 つの扇形に分け、扇形ごとにシャドウキャスティングで調べる。
         """
-        visible = set()
-        for y in range(cy - radius, cy + radius + 1):
-            for x in range(cx - radius, cx + radius + 1):
-                if not self.in_bounds(x, y):
-                    continue
-                if (x - cx) ** 2 + (y - cy) ** 2 > radius * radius + radius:
-                    continue  # 円形の範囲の外
-                if self._has_line_of_sight(cx, cy, x, y):
-                    visible.add((x, y))
+        visible = {(cx, cy)}
+        for xx, xy, yx, yy in OCTANTS:
+            self._cast_light(visible, cx, cy, radius, 1, 1.0, 0.0, xx, xy, yx, yy)
         self.explored |= visible
         return visible
 
-    def _has_line_of_sight(self, x1, y1, x2, y2):
-        """2点を結ぶ直線 (ブレゼンハム) の途中に壁がなければ True。"""
-        dx, dy = abs(x2 - x1), -abs(y2 - y1)
-        sx = 1 if x1 < x2 else -1
-        sy = 1 if y1 < y2 else -1
-        err = dx + dy
-        x, y = x1, y1
-        while (x, y) != (x2, y2):
-            if (x, y) != (x1, y1) and self.tiles[y][x] == WALL:
-                return False
-            e2 = 2 * err
-            if e2 >= dy:
-                err += dy
-                x += sx
-            if e2 <= dx:
-                err += dx
-                y += sy
-        return True
+    def _cast_light(self, visible, cx, cy, radius, row, start, end, xx, xy, yx, yy):
+        """1 つの扇形について、row 列目から外側へ向かって見えるマスを visible に加える。
+
+        start と end は、まだ光が届いている角度の範囲 (傾き) を表す。
+        壁があればその影になる角度を範囲から外し、壁が途切れた所から先は再帰で調べる。
+        (xx, xy, yx, yy) は、扇形内の座標をマップの座標に変える向きである。
+        """
+        if start < end:
+            return
+        limit = radius * radius + radius  # 円形の範囲 (元の判定と同じ)
+        for j in range(row, radius + 1):
+            dx, dy = -j - 1, -j
+            blocked = False
+            new_start = start
+            while dx <= 0:
+                dx += 1
+                x = cx + dx * xx + dy * xy
+                y = cy + dx * yx + dy * yy
+                left_slope = (dx - 0.5) / (dy + 0.5)
+                right_slope = (dx + 0.5) / (dy - 0.5)
+                if start < right_slope:
+                    continue
+                if end > left_slope:
+                    break
+                in_map = self.in_bounds(x, y)
+                if in_map and dx * dx + dy * dy <= limit:
+                    visible.add((x, y))
+                wall = not in_map or self.tiles[y][x] == WALL
+                if blocked:
+                    if wall:
+                        new_start = right_slope
+                        continue
+                    blocked = False
+                    start = new_start
+                elif wall and j < radius:
+                    blocked = True
+                    self._cast_light(visible, cx, cy, radius, j + 1, start, left_slope, xx, xy, yx, yy)
+                    new_start = right_slope
+            if blocked:
+                break
