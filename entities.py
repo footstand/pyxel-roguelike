@@ -24,6 +24,12 @@ REGEN_INTERVAL = (6, 5, 4)  # Regen: このターン数ごとに REGEN_HEAL 回�
 REGEN_HEAL = 1
 FEAST_HEAL = 3  # Feast
 
+
+def trait_strength(strengths, level):
+    """上の表 (段階1, 段階2, 段階3) から、段階 level (1 から) の強さを引く。"""
+    return strengths[level - 1]
+
+
 # レベルアップで上がる能力値
 LEVEL_UP_HP = 5
 LEVEL_UP_ATK = 1
@@ -106,7 +112,7 @@ class Player(Entity):
         atk = self.base_atk + (self.weapon.value if self.weapon else 0)
         fury = self.trait_level("fury")
         if fury and self.hp * 2 <= self.max_hp:
-            atk += FURY_ATK[fury - 1]
+            atk += trait_strength(FURY_ATK, fury)
         return atk
 
     @property
@@ -132,7 +138,7 @@ class Player(Entity):
             self.regen_turns = 0
             return None
         self.regen_turns += 1
-        if self.regen_turns >= REGEN_INTERVAL[regen - 1]:
+        if self.regen_turns >= trait_strength(REGEN_INTERVAL, regen):
             self.regen_turns = 0
             self.heal(REGEN_HEAL)
         if self.armor and self.armor.wear_trait("regen"):
@@ -245,16 +251,18 @@ def attack(attacker, defender):
     """攻撃を1回行い、ログ用のメッセージのリストを返す。
 
     装備の特性 (Dodge, Sharp, Keen, Drain, Spikes) もここで効く。
+    特性は装備に付くので、持つのはプレイヤーだけである (敵の trait_level は常に 0)。
+    そのため Dodge と Drain のメッセージは、プレイヤーがかわした・吸った文で書く。
     """
     by_player = isinstance(attacker, Player)
     dodge = defender.trait_level("dodge")
-    if dodge and random.random() < DODGE_CHANCE[dodge - 1]:
+    if dodge and random.random() < trait_strength(DODGE_CHANCE, dodge):
         return [f"You dodge the {attacker.name}'s attack."]
     defense = 0 if attacker.has_trait("sharp") else defender.defense
     base = max(attacker.atk - defense, attacker.atk // MIN_DAMAGE_DIVISOR)
     damage = max(1, base + random.randint(-1, 1))
     keen = attacker.trait_level("keen")
-    critical = keen > 0 and random.random() < CRITICAL_CHANCE[keen - 1]
+    critical = keen > 0 and random.random() < trait_strength(CRITICAL_CHANCE, keen)
     if critical:
         damage *= 2
     defender.take_damage(damage)
@@ -265,12 +273,13 @@ def attack(attacker, defender):
     messages = [f"Critical! {hit}" if critical else hit]
     drain = attacker.trait_level("drain")
     if drain:
-        healed = attacker.heal(min(DRAIN_MAX[drain - 1], max(1, damage // DRAIN_DIVISOR[drain - 1])))
+        amount = max(1, damage // trait_strength(DRAIN_DIVISOR, drain))
+        healed = attacker.heal(min(trait_strength(DRAIN_MAX, drain), amount))
         if healed:
             messages.append(f"You drain {healed} HP.")
     spikes = defender.trait_level("spikes")
     if spikes:
-        spike = max(1, damage * SPIKES_PERCENT[spikes - 1] // 100)
+        spike = max(1, damage * trait_strength(SPIKES_PERCENT, spikes) // 100)
         attacker.take_damage(spike)
         messages.append(f"{trait_name('spikes')} hit the {attacker.name} for {spike}.")
     return messages

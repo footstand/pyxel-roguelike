@@ -12,6 +12,7 @@ from entities import (
     REGEN_HEAL,
     REGEN_INTERVAL,
     SPIKES_PERCENT,
+    trait_strength,
 )
 from items import (
     ARMOR,
@@ -32,14 +33,15 @@ from items import (
 # 特性の説明: 特性の id -> 段階 (1 から) を受け取って説明文を返す関数。
 # 数値は entities.py の特性の強さから取るので、強さを変えれば説明も変わる
 TRAIT_DESCRIPTIONS = {
-    "drain": lambda i: f"Heals 1/{DRAIN_DIVISOR[i]} of damage dealt (max {DRAIN_MAX[i]}).",
-    "keen": lambda i: f"{one_in(CRITICAL_CHANCE[i])} hits deal double damage.",
-    "sharp": lambda i: "Your hits ignore enemy DEF.",
-    "fury": lambda i: f"ATK +{FURY_ATK[i]} while HP is half or less.",
-    "spikes": lambda i: f"Attackers take {share_of_damage(SPIKES_PERCENT[i])}.",
-    "regen": lambda i: f"Heals {REGEN_HEAL} HP every {REGEN_INTERVAL[i]} turns.",
-    "dodge": lambda i: f"{one_in(DODGE_CHANCE[i])} enemy attacks miss.",
-    "feast": lambda i: f"Heals {FEAST_HEAL} HP per enemy defeated.",
+    "drain": lambda lv: (f"Heals 1/{trait_strength(DRAIN_DIVISOR, lv)} of damage dealt"
+                         f" (max {trait_strength(DRAIN_MAX, lv)})."),
+    "keen": lambda lv: f"{one_in(trait_strength(CRITICAL_CHANCE, lv))} hits deal double damage.",
+    "sharp": lambda lv: "Your hits ignore enemy DEF.",
+    "fury": lambda lv: f"ATK +{trait_strength(FURY_ATK, lv)} while HP is half or less.",
+    "spikes": lambda lv: f"Attackers take {share_of_damage(trait_strength(SPIKES_PERCENT, lv))}.",
+    "regen": lambda lv: f"Heals {REGEN_HEAL} HP every {trait_strength(REGEN_INTERVAL, lv)} turns.",
+    "dodge": lambda lv: f"{one_in(trait_strength(DODGE_CHANCE, lv))} enemy attacks miss.",
+    "feast": lambda lv: f"Heals {FEAST_HEAL} HP per enemy defeated.",
 }
 
 
@@ -62,7 +64,7 @@ GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
 
 
 def trait_description(trait, level):
-    return TRAIT_DESCRIPTIONS[trait](level - 1)
+    return TRAIT_DESCRIPTIONS[trait](level)
 
 
 def describe_item(item):
