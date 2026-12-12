@@ -217,8 +217,8 @@ ENEMY_TYPES = [
               drop="troll_blood"),
     EnemyType("wraith", "Wraith", hp=26, atk=11, defense=1, exp=20, sight=9, first_floor=8, last_floor=10,
               drop="wraith_dust"),
-    # 打たれ弱いが一撃が重い。後半の DEF でも攻撃が通り、出会い頭が怖い敵
-    EnemyType("minotaur", "Minotaur", hp=30, atk=20, defense=2, exp=18, sight=7, first_floor=8, last_floor=10,
+    # 一撃が重く、後半の DEF でも攻撃が通る。後半の ATK でも一撃では倒れず、必ず殴り返してくる
+    EnemyType("minotaur", "Minotaur", hp=45, atk=20, defense=2, exp=18, sight=7, first_floor=8, last_floor=10,
               drop=None),
 ]
 DROP_CHANCE = 0.1
