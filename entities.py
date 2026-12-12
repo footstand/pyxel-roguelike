@@ -1,22 +1,27 @@
 """プレイヤー・敵・戦闘。"""
 import random
+from typing import NamedTuple
 
-from items import Inventory, Item
+from items import ITEM_TYPES, MATERIAL, TRAITS, Inventory, Item, check_master_data, trait_name
+from rules import LAST_FLOOR
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+
+PLAYER_ID = "player"  # プレイヤーの id (敵の id と同じ表で、記号と色を引く)
 
 # DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/3) のダメージは受ける
 MIN_DAMAGE_DIVISOR = 3
 
 # 装備の特性の強さ。段階のある特性は (段階1, 段階2, 段階3) の順
-# (説明文は items.py の TRAITS にあるので、変えたら合わせて直す)
+# (画面に出す説明文は、descriptions.py がこの値から作る)
 CRITICAL_CHANCE = (1 / 5, 1 / 4, 1 / 3)  # Keen
 DODGE_CHANCE = (1 / 6, 1 / 5, 1 / 4)  # Dodge
 FURY_ATK = (3, 5, 7)  # Fury
 DRAIN_DIVISOR = (5, 4, 3)  # Drain: 与えたダメージのこの割合 (1/5 など) だけ回復する
 DRAIN_MAX = (2, 3, 4)  # Drain: 1回の攻撃で回復する量の上限
 SPIKES_PERCENT = (50, 75, 100)  # Spikes: 受けたダメージのこの割合 (%) を返す
-REGEN_INTERVAL = (6, 5, 4)  # Regen: このターン数ごとに 1 回復
+REGEN_INTERVAL = (6, 5, 4)  # Regen: このターン数ごとに REGEN_HEAL 回復
+REGEN_HEAL = 1
 FEAST_HEAL = 3  # Feast
 
 # レベルアップで上がる能力値
@@ -31,12 +36,11 @@ def exp_for_level(level):
 
 
 class Entity:
-    def __init__(self, x, y, name, char, color, hp, atk, defense):
+    def __init__(self, x, y, entity_id, name, hp, atk, defense):
         self.x = x
         self.y = y
-        self.name = name
-        self.char = char  # マップ上に表示する1文字
-        self.color = color
+        self.id = entity_id  # 記号と色は glyphs.py でこの id から決まる
+        self.name = name  # メッセージに出す名前
         self.max_hp: int = hp
         self.hp: int = hp
         self.base_atk = atk
@@ -72,7 +76,7 @@ class Entity:
 
 class Player(Entity):
     def __init__(self, x=0, y=0):
-        super().__init__(x, y, "You", "@", 10, hp=30, atk=5, defense=1)
+        super().__init__(x, y, PLAYER_ID, "You", hp=30, atk=5, defense=1)
         self.exp = 0
         self.level = 1
         self.next_exp = exp_for_level(2)  # 次のレベルに必要な経験値の合計
@@ -100,7 +104,7 @@ class Player(Entity):
     @property
     def atk(self):
         atk = self.base_atk + (self.weapon.value if self.weapon else 0)
-        fury = self.trait_level("Fury")
+        fury = self.trait_level("fury")
         if fury and self.hp * 2 <= self.max_hp:
             atk += FURY_ATK[fury - 1]
         return atk
@@ -123,24 +127,25 @@ class Player(Entity):
         Regen は効いている間のターン数で消える (歩き回って何度でも全回復できないように)。
         消えたらログ用のメッセージを返す (なければ None)。
         """
-        regen = self.trait_level("Regen")
+        regen = self.trait_level("regen")
         if not regen:
             self.regen_turns = 0
             return None
         self.regen_turns += 1
         if self.regen_turns >= REGEN_INTERVAL[regen - 1]:
             self.regen_turns = 0
-            self.heal(1)
-        if self.armor and self.armor.wear_trait("Regen"):
-            return f"The Regen on your {self.armor.name} wears off."
+            self.heal(REGEN_HEAL)
+        if self.armor and self.armor.wear_trait("regen"):
+            return f"The {trait_name('regen')} on your {self.armor.name} wears off."
         return None
 
 
 class Enemy(Entity):
-    def __init__(self, x, y, name, char, color, hp, atk, defense, exp, sight, is_boss=False):
-        super().__init__(x, y, name, char, color, hp, atk, defense)
-        self.exp = exp  # 倒したときにもらえる経験値
-        self.sight = sight  # この距離以内ならプレイヤーを追いかける
+    def __init__(self, x, y, enemy_type, hp, atk, exp, is_boss=False):
+        super().__init__(x, y, enemy_type.id, enemy_type.name, hp, atk, enemy_type.defense)
+        self.drop = enemy_type.drop  # 倒されたときに落とす素材の id (なければ None)
+        self.sight = enemy_type.sight  # この距離以内ならプレイヤーを追いかける
+        self.exp = exp  # 倒したときにもらえる経験値 (深い階ほど多い)
         self.is_boss = is_boss  # 倒すとゲームクリア
 
     def act(self, player, dungeon, enemies):
@@ -178,16 +183,40 @@ def is_occupied(x, y, player, enemies):
     return any((e.x, e.y) == (x, y) for e in enemies)
 
 
-# name, char, color, hp, atk, def, exp, sight, 出現する最初と最後のフロア
-# (後半は弱い敵が出なくなり、強い敵の割合が増える)
+class EnemyType(NamedTuple):
+    """敵の種類の定義 (マスターデータ)。記号と色は glyphs.py にある。"""
+    id: str  # コードとほかの表から参照するときの名前
+    name: str  # メッセージに出す名前
+    hp: int
+    atk: int
+    defense: int
+    exp: int  # 倒したときにもらえる経験値
+    sight: int  # この距離以内ならプレイヤーを追いかける
+    first_floor: int  # 出現する最初のフロア
+    last_floor: int  # 出現する最後のフロア
+    drop: str | None  # 倒されたときに DROP_CHANCE で落とす素材 (ITEM_TYPES の id)
+
+
+# 後半は弱い敵が出なくなり、強い敵の割合が増える
 ENEMY_TYPES = [
-    ("Slime", "s", 11, 6, 3, 0, 2, 4, 1, 5),
-    ("Bat", "b", 13, 5, 4, 0, 3, 6, 1, 6),
-    ("Goblin", "g", 9, 12, 5, 1, 5, 6, 2, 8),
-    ("Orc", "O", 8, 20, 7, 2, 10, 7, 4, 10),
-    ("Troll", "T", 3, 36, 9, 3, 16, 7, 6, 10),
-    ("Wraith", "W", 6, 26, 11, 1, 20, 9, 8, 10),
+    EnemyType("slime", "Slime", hp=6, atk=3, defense=0, exp=2, sight=4, first_floor=1, last_floor=5,
+              drop="slime_gel"),
+    EnemyType("bat", "Bat", hp=5, atk=4, defense=0, exp=3, sight=6, first_floor=1, last_floor=6,
+              drop="bat_wing"),
+    EnemyType("goblin", "Goblin", hp=12, atk=5, defense=1, exp=5, sight=6, first_floor=2, last_floor=8,
+              drop="goblin_fang"),
+    EnemyType("orc", "Orc", hp=20, atk=7, defense=2, exp=10, sight=7, first_floor=4, last_floor=10,
+              drop="orc_tusk"),
+    EnemyType("troll", "Troll", hp=36, atk=9, defense=3, exp=16, sight=7, first_floor=6, last_floor=10,
+              drop="troll_blood"),
+    EnemyType("wraith", "Wraith", hp=26, atk=11, defense=1, exp=20, sight=9, first_floor=8, last_floor=10,
+              drop="wraith_dust"),
 ]
+DROP_CHANCE = 0.1
+
+# 最深階にいるボス (素材は落とさない)
+BOSS_TYPE = EnemyType("dragon", "Dragon", hp=300, atk=28, defense=4, exp=0, sight=10,
+                      first_floor=LAST_FLOOR, last_floor=LAST_FLOOR, drop=None)
 
 
 # 2階進むごとに敵に足される能力値
@@ -197,33 +226,19 @@ FLOOR_ATK_BONUS = 1.5
 
 def spawn_enemy(x, y, floor):
     """フロアに応じた敵を1体作る。深い階ほど少し強くなる。"""
-    candidates = [t for t in ENEMY_TYPES if t[-2] <= floor <= t[-1]]
-    name, char, color, hp, atk, defense, exp, sight, _, _ = random.choice(candidates)
+    candidates = [t for t in ENEMY_TYPES if t.first_floor <= floor <= t.last_floor]
+    enemy_type = random.choice(candidates)
     bonus = (floor - 1) // 2
     return Enemy(
-        x, y, name, char, color,
-        hp + bonus * FLOOR_HP_BONUS, atk + int(bonus * FLOOR_ATK_BONUS), defense, exp + bonus, sight,
+        x, y, enemy_type,
+        hp=enemy_type.hp + bonus * FLOOR_HP_BONUS,
+        atk=enemy_type.atk + int(bonus * FLOOR_ATK_BONUS),
+        exp=enemy_type.exp + bonus,
     )
 
 
-# 敵が倒されたときに落とす素材 (ボスは落とさない)
-ENEMY_DROPS = {
-    "Slime": "Slime Gel",
-    "Bat": "Bat Wing",
-    "Goblin": "Goblin Fang",
-    "Orc": "Orc Tusk",
-    "Troll": "Troll Blood",
-    "Wraith": "Wraith Dust",
-}
-DROP_CHANCE = 0.1
-
-
-# 最深階にいるボス: name, char, color, hp, atk, def, exp, sight
-BOSS_TYPE = ("Dragon", "D", 14, 300, 28, 4, 0, 10)
-
-
 def spawn_boss(x, y):
-    return Enemy(x, y, *BOSS_TYPE, is_boss=True)
+    return Enemy(x, y, BOSS_TYPE, hp=BOSS_TYPE.hp, atk=BOSS_TYPE.atk, exp=BOSS_TYPE.exp, is_boss=True)
 
 
 def attack(attacker, defender):
@@ -232,13 +247,13 @@ def attack(attacker, defender):
     装備の特性 (Dodge, Sharp, Keen, Drain, Spikes) もここで効く。
     """
     by_player = isinstance(attacker, Player)
-    dodge = defender.trait_level("Dodge")
+    dodge = defender.trait_level("dodge")
     if dodge and random.random() < DODGE_CHANCE[dodge - 1]:
         return [f"You dodge the {attacker.name}'s attack."]
-    defense = 0 if attacker.has_trait("Sharp") else defender.defense
+    defense = 0 if attacker.has_trait("sharp") else defender.defense
     base = max(attacker.atk - defense, attacker.atk // MIN_DAMAGE_DIVISOR)
     damage = max(1, base + random.randint(-1, 1))
-    keen = attacker.trait_level("Keen")
+    keen = attacker.trait_level("keen")
     critical = keen > 0 and random.random() < CRITICAL_CHANCE[keen - 1]
     if critical:
         damage *= 2
@@ -248,14 +263,43 @@ def attack(attacker, defender):
     else:
         hit = f"The {attacker.name} hits you for {damage}."
     messages = [f"Critical! {hit}" if critical else hit]
-    drain = attacker.trait_level("Drain")
+    drain = attacker.trait_level("drain")
     if drain:
         healed = attacker.heal(min(DRAIN_MAX[drain - 1], max(1, damage // DRAIN_DIVISOR[drain - 1])))
         if healed:
             messages.append(f"You drain {healed} HP.")
-    spikes = defender.trait_level("Spikes")
+    spikes = defender.trait_level("spikes")
     if spikes:
         spike = max(1, damage * SPIKES_PERCENT[spikes - 1] // 100)
         attacker.take_damage(spike)
-        messages.append(f"Spikes hit the {attacker.name} for {spike}.")
+        messages.append(f"{trait_name('spikes')} hit the {attacker.name} for {spike}.")
     return messages
+
+
+def _master_data_problems():
+    problems = []
+    ids = [t.id for t in (*ENEMY_TYPES, BOSS_TYPE)] + [PLAYER_ID]
+    for enemy_id in {i for i in ids if ids.count(i) > 1}:
+        problems.append(f"duplicate id {enemy_id!r} among the player and enemies")
+    for t in (*ENEMY_TYPES, BOSS_TYPE):
+        if t.drop is not None and getattr(ITEM_TYPES.get(t.drop), "kind", None) != MATERIAL:
+            problems.append(f"enemy {t.id!r} drops {t.drop!r}, which is not a material")
+        if not 1 <= t.first_floor <= t.last_floor <= LAST_FLOOR:
+            problems.append(f"enemy {t.id!r} needs floors within 1..{LAST_FLOOR}")
+    for floor in range(1, LAST_FLOOR + 1):
+        if not any(t.first_floor <= floor <= t.last_floor for t in ENEMY_TYPES):
+            problems.append(f"no enemy appears on floor {floor}")
+    # 段階のある特性の強さは、段階の数だけ並べる
+    strengths = {
+        "keen": CRITICAL_CHANCE, "dodge": DODGE_CHANCE, "fury": FURY_ATK, "drain": DRAIN_DIVISOR,
+        "spikes": SPIKES_PERCENT, "regen": REGEN_INTERVAL,
+    }
+    for trait, values in strengths.items():
+        if len(values) != TRAITS[trait].max_level:
+            problems.append(f"trait {trait!r} has {len(values)} strengths for {TRAITS[trait].max_level} levels")
+    if len(DRAIN_MAX) != TRAITS["drain"].max_level:
+        problems.append("DRAIN_MAX must have one value per level of 'drain'")
+    return problems
+
+
+check_master_data("entities.py", _master_data_problems())

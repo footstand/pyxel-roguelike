@@ -6,58 +6,54 @@ from items import (
     ATK_UP,
     DEF_UP,
     HEALING_TRAITS,
-    ITEM_DATA,
+    ITEM_TYPES,
     MATERIAL,
     MATERIAL_TRAITS,
     MAX_TRAITS,
     TRAITS,
     WEAPON,
+    check_master_data,
     equipment_label,
     healing_trait,
     make_item,
     max_trait_level,
     remove_item,
     trait_label,
+    trait_name,
 )
 
-# 合成レシピ: 材料2つ (名前のアルファベット順) -> できるアイテム
+# 合成レシピ: 材料2つ (id のアルファベット順) -> できるアイテムの id
 # プレイヤーには、一度作るまで図鑑で "??? + ???" と見える
 RECIPES = {
-    ("Potion", "Potion"): "Hi-Potion",
-    ("Hi-Potion", "Hi-Potion"): "Elixir",
-    ("Guard Herb", "Power Herb"): "Life Herb",
-    ("Slime Gel", "Slime Gel"): "Potion",
+    ("potion", "potion"): "hi_potion",
+    ("hi_potion", "hi_potion"): "elixir",
+    ("guard_herb", "power_herb"): "life_herb",
+    ("slime_gel", "slime_gel"): "potion",
 }
 
 # 装備を強化できる草: 装備の種類 -> 草の種類
 UPGRADE_HERBS = {WEAPON: ATK_UP, ARMOR: DEF_UP}
+
+
+def upgrades(equipment_kind, item_kind):
+    """その種類のアイテムで、その種類の装備を強化できるか (combine の 2)。"""
+    return UPGRADE_HERBS.get(equipment_kind) == item_kind
+
+
+def herb_upgrades():
+    """草で装備を強化する組み合わせ: (装備の種類, 草の ItemType) のリスト。"""
+    return [(kind, t) for kind in UPGRADE_HERBS for t in ITEM_TYPES.values() if upgrades(kind, t.kind)]
 
 # 素材で同じ特性を重ねて段階を上げるときの成功率: 上げた後の段階 -> 確率
 # 失敗すると、素材はなくなり、その特性も装備から消える。回復系は効きすぎないよう低くする
 STACK_CHANCE = {2: 0.7, 3: 0.5}
 HEALING_STACK_CHANCE = {2: 0.5, 3: 0.2}
 
-# 図鑑で使う部位の名前と、強化で上がる能力
-GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
-
-
-def basic_rules():
-    """図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果) のリスト。
-
-    combine の 1〜3 のルールを、UPGRADE_HERBS と ITEM_DATA から作る。
-    """
-    rules = [(f"{gear} + {gear}", "Upgrade + traits") for gear, _ in GEAR_NAMES.values()]
-    for kind, herb_kind in UPGRADE_HERBS.items():
-        gear, stat = GEAR_NAMES[kind]
-        for herb, (_, _, item_kind, value) in ITEM_DATA.items():
-            if item_kind == herb_kind:
-                rules.append((f"{gear} + {herb}", f"{stat} +{value}"))
-    rules.append(("Gear + Material", "Adds or raises trait"))  # 素材ごとに決まった特性
-    return rules
-
-
 def combine(player, first, second, discard=None):
-    """2つのアイテムを合成する。(ログ用メッセージ, ターンを消費したか, うまくいったか) を返す。
+    """2つのアイテムを合成する。(ログ用メッセージ, ターンを消費したか, うまくいったか, 結果のアイテム) を返す。
+
+    結果のアイテムは、レシピならできたアイテム、それ以外は強化されたり特性が変わったりした装備
+    (合成できなかったときは None)。
 
     合成できたらターンを消費する。素材で特性の段階を上げるのに失敗したときも、
     素材を使ったのでターンを消費する (うまくいったかは False)。
@@ -73,14 +69,14 @@ def combine(player, first, second, discard=None):
     4. RECIPES にある組み合わせ: 2つが新しいアイテム1つになる
     """
     if first is second:
-        return "Choose two different items.", False, False
+        return "Choose two different items.", False, False, None
 
     if _is_equipment_pair(first, second):
         traits = merged_traits(first, second)
         if discard in traits:
             traits.remove(discard)
         if len(traits) > MAX_TRAITS:
-            return "Choose a trait to discard.", False, False
+            return "Choose a trait to discard.", False, False, None
         gain = max(1, second.value // 2)
         _upgrade(first, gain)
         new_traits = [t for t in traits if t not in first.traits]
@@ -93,36 +89,36 @@ def combine(player, first, second, discard=None):
         remove_item(player, second)
         message = f"You forge the {first.name}! (+{gain})"
         if new_traits:
-            message += f" Gains {', '.join(new_traits)}."
+            message += f" Gains {', '.join(trait_name(t) for t in new_traits)}."
         if lost:  # 回復系が2つになるため引き継げなかった特性
-            message += f" {', '.join(lost)} is lost (1 healing trait max)."
-        return message, True, True
+            message += f" {', '.join(trait_name(t) for t in lost)} is lost (1 healing trait max)."
+        return message, True, True, first
 
     for equipment, herb in ((first, second), (second, first)):
-        if equipment.is_equipment and UPGRADE_HERBS[equipment.kind] == herb.kind:
+        if equipment.is_equipment and upgrades(equipment.kind, herb.kind):
             _upgrade(equipment, herb.value)
             remove_item(player, herb)
-            return f"You forge the {equipment.name}! (+{herb.value})", True, True
+            return f"You forge the {equipment.name}! (+{herb.value})", True, True, equipment
 
     for equipment, material in ((first, second), (second, first)):
         if equipment.is_equipment and material.kind == MATERIAL:
             return _apply_material(player, equipment, material, discard)
 
-    result_name = RECIPES.get(recipe_key(first, second))
-    if result_name is None:
-        return f"The {first.name} and {second.name} don't mix.", False, False
+    result_id = RECIPES.get(recipe_key(first, second))
+    if result_id is None:
+        return f"The {first.name} and {second.name} don't mix.", False, False, None
     items = player.inventory.items
     index = items.index(first)
     remove_item(player, first)
     remove_item(player, second)
-    result = make_item(result_name)
+    result = make_item(result_id)
     items.insert(min(index, len(items)), result)  # 1つめの材料があった位置に入れる
-    return f"You make a {result.name}!", True, True
+    return f"You make a {result.name}!", True, True, result
 
 
 def recipe_key(first, second):
-    """RECIPES を引くときのキー (2つの名前をアルファベット順に並べたもの)。"""
-    return tuple(sorted((first.base_name, second.base_name)))
+    """RECIPES を引くときのキー (2つの id をアルファベット順に並べたもの)。"""
+    return tuple(sorted((first.id, second.id)))
 
 
 def _is_equipment_pair(first, second):
@@ -130,36 +126,36 @@ def _is_equipment_pair(first, second):
 
 
 def _apply_material(player, equipment, material, discard):
-    trait = MATERIAL_TRAITS[material.base_name]
-    if TRAITS[trait][0] != equipment.kind:
-        return f"The {material.name} only works on {equipment_label(TRAITS[trait][0])}.", False, False
+    trait = MATERIAL_TRAITS[material.id]
+    if TRAITS[trait].kind != equipment.kind:
+        return f"The {material.name} only works on {equipment_label(TRAITS[trait].kind)}.", False, False, None
     if trait in equipment.traits:
         return _raise_trait(player, equipment, material, trait)
     if not _can_add(equipment.traits, trait):
-        return f"The {equipment.name} already has {healing_trait(equipment)} (1 healing trait max).", False, False
+        return f"The {equipment.name} already has {trait_name(healing_trait(equipment))} (1 healing trait max).", False, False, None
     if discard == trait:
-        return f"You keep the {equipment.name} as it is.", False, False
+        return f"You keep the {equipment.name} as it is.", False, False, None
     traits = equipment.traits + [trait]
     if discard in traits:
         traits.remove(discard)
     if len(traits) > MAX_TRAITS:
-        return "Choose a trait to discard.", False, False
+        return "Choose a trait to discard.", False, False, None
     equipment.set_traits(traits)
     remove_item(player, material)
-    return f"The {equipment.name} gains {trait}!", True, True
+    return f"The {equipment.name} gains {trait_name(trait)}!", True, True, equipment
 
 
 def _raise_trait(player, equipment, material, trait):
     """素材で、装備にある同じ特性の段階を上げる。失敗するとその特性は消える。"""
     level = equipment.trait_level(trait)
     if level >= max_trait_level(trait):
-        return f"{equipment.trait_label(trait)} on the {equipment.name} is at its max.", False, False
+        return f"{equipment.trait_label(trait)} on the {equipment.name} is at its max.", False, False, None
     remove_item(player, material)
     if random.random() < stack_chance(trait, level + 1):
         equipment.raise_trait(trait)
-        return f"The {equipment.name}'s {trait} grows to {equipment.trait_label(trait)}!", True, True
+        return f"The {equipment.name}'s {trait_name(trait)} grows to {equipment.trait_label(trait)}!", True, True, equipment
     equipment.set_traits([t for t in equipment.traits if t != trait])
-    return f"The {equipment.name}'s {trait_label(trait, level)} fades away...", True, False
+    return f"The {equipment.name}'s {trait_label(trait, level)} fades away...", True, False, equipment
 
 
 def stack_chance(trait, level):
@@ -176,7 +172,7 @@ def raise_preview(first, second):
     for equipment, material in ((first, second), (second, first)):
         if equipment is material or not equipment.is_equipment or material.kind != MATERIAL:
             continue
-        trait = MATERIAL_TRAITS[material.base_name]
+        trait = MATERIAL_TRAITS[material.id]
         level = equipment.trait_level(trait)
         if level and level < max_trait_level(trait):
             return trait, level, stack_chance(trait, level + 1)
@@ -220,8 +216,8 @@ def _traits_with_material(equipment, material):
     """装備に素材の特性を付けたときの特性のリスト。付けられない組み合わせなら None。"""
     if not equipment.is_equipment or material.kind != MATERIAL:
         return None
-    trait = MATERIAL_TRAITS[material.base_name]
-    if TRAITS[trait][0] != equipment.kind or trait in equipment.traits:
+    trait = MATERIAL_TRAITS[material.id]
+    if TRAITS[trait].kind != equipment.kind or trait in equipment.traits:
         return None
     if not _can_add(equipment.traits, trait):
         return None
@@ -231,3 +227,17 @@ def _traits_with_material(equipment, material):
 def _upgrade(item, amount):
     item.value += amount
     item.plus += amount
+
+
+def _master_data_problems():
+    problems = []
+    for key, result in RECIPES.items():
+        if list(key) != sorted(key):
+            problems.append(f"recipe {key} must list its ingredients in alphabetical order")
+        for item_id in (*key, result):
+            if item_id not in ITEM_TYPES:
+                problems.append(f"recipe {key} uses an unknown item {item_id!r}")
+    return problems
+
+
+check_master_data("crafting.py", _master_data_problems())

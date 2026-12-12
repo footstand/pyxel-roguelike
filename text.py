@@ -3,7 +3,7 @@ import os
 
 import pyxel
 
-from config import FONT_SIZE, FONT_TOP, SCREEN_W, TILE
+from layout import FONT_SIZE, FONT_TOP, SCREEN_W, TILE
 
 # マップの記号も UI の文字も、pyxel に同梱されている 12px のピクセルフォントで描く
 # (見つからなければ pyxel 標準の 4x6 フォントにする)

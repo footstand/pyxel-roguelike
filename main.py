@@ -6,7 +6,7 @@ import pyxel
 import controls
 import playlog
 import render
-from config import SCREEN_H, SCREEN_W
+from layout import SCREEN_H, SCREEN_W
 from game import Game
 from text import TextRenderer
 from ui import UIState
@@ -18,6 +18,7 @@ def main():
     writer = TextRenderer()
     # このフォルダの logs/ に、1プレイ1ファイルでプレイ記録を書く
     game = Game(recorder=playlog.PlayLog(os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")))
+    controls.show_key_hints(game)
     ui = UIState()
     pyxel.run(lambda: controls.update(game, ui), lambda: render.draw(game, ui, writer))
 

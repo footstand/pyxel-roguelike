@@ -25,7 +25,7 @@ import pyxel
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from config import LINE_H, SCREEN_H, SCREEN_W
+from layout import LINE_H, SCREEN_H, SCREEN_W
 from playlog_summary import load_runs, play_time, summarize
 from text import TextRenderer
 
