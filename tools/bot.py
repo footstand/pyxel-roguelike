@@ -216,7 +216,7 @@ class Bot:
             return self.step_toward(goals)
         stairs = self.game.dungeon.stairs
         if stairs is None:
-            return self.wait()  # 最深階には階段がない
+            return self.game.wait()  # 最深階には階段がない
         if here == stairs:
             self.game.try_descend()
             return False  # 新しい階に移るので、敵のターンは来ない
@@ -227,12 +227,8 @@ class Bot:
         step = self.next_step(goals)
         if step is None:
             self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
-            return self.wait()
+            return self.game.wait()
         return self.game.try_move(*step).acted  # 壁にぶつかったときは False (ターンを使わない)
-
-    def wait(self):
-        """その場で1ターン待つ。"""
-        return True
 
     def choose_goals(self):
         """行き先のマスの集合。次の順に見て、最初に見つかった種類のマスを行き先にする。

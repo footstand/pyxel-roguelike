@@ -115,7 +115,7 @@ def handle_player_input(game, ui):
         if pyxel.btnp(key, hold=10, repeat=4):
             return move(game, dx, dy)
     if pyxel.btnp(pyxel.KEY_SPACE):
-        return True  # その場で待機
+        return game.wait()
     if pyxel.btnp(pyxel.KEY_G):
         return game.pick_up(report_nothing=True)
     if pyxel.btnp(pyxel.KEY_I):

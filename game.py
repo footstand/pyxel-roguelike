@@ -226,6 +226,10 @@ class Game:
             return MoveResult(True, self.on_stairs())
         return MoveResult(False, False)  # 壁にぶつかった場合はターンを消費しない
 
+    def wait(self):
+        """その場で1ターン待つ。待機はいつでもでき、ターンを消費するので True を返す。"""
+        return True
+
     def try_descend(self):
         """階段を降りる。新しいフロアに移るので敵のターンは発生しない。"""
         if not self.on_stairs():
