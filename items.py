@@ -127,7 +127,7 @@ SPAWN_TABLE = [
 class Item:
     def __init__(self, item_type):
         self.id = item_type.id
-        self.base_name = item_type.name  # 強化の +N を付ける前の名前
+        self.type_name = item_type.name  # 種類の表示名 (強化の +N を付ける前の名前)
         self.kind = item_type.kind
         self.value = item_type.value  # 合成で強化すると増える
         self.plus = 0  # 合成で強化された量 (装備のみ)
@@ -139,7 +139,7 @@ class Item:
 
     @property
     def name(self):
-        return f"{self.base_name}+{self.plus}" if self.plus else self.base_name
+        return f"{self.type_name}+{self.plus}" if self.plus else self.type_name
 
     def set_traits(self, traits, *sources):
         """特性を traits に置き換える。
