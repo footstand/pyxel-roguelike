@@ -204,7 +204,7 @@ class Game:
         self.floor_items.append(item)
         self.log(f"The {enemy.name} drops a {item.name}.")
 
-    # --- プレイヤーの行動 (ターンを消費したら True を返す) ---
+    # --- プレイヤーの行動 (ターンを消費したかは戻り値で伝える。戻り値の形はメソッドごとに docstring に書く) ---
     def try_move(self, dx, dy):
         """隣のマスへ移動する。敵がいれば攻撃する。MoveResult を返す。"""
         p = self.player
@@ -218,13 +218,13 @@ class Game:
             if not target.is_alive:
                 self.defeat(target)
                 if self.victory:
-                    return MoveResult(False, False)  # クリアしたので敵のターンは発生しない
-            return MoveResult(True, False)
+                    return MoveResult(acted=False, reached_stairs=False)  # クリアしたので敵のターンは発生しない
+            return MoveResult(acted=True, reached_stairs=False)
         if self.dungeon.is_walkable(nx, ny):
             p.x, p.y = nx, ny
             self.pick_up()  # 移動したら足元のアイテムを自動で拾う
-            return MoveResult(True, self.on_stairs())
-        return MoveResult(False, False)  # 壁にぶつかった場合はターンを消費しない
+            return MoveResult(acted=True, reached_stairs=self.on_stairs())
+        return MoveResult(acted=False, reached_stairs=False)  # 壁にぶつかった場合はターンを消費しない
 
     def wait(self):
         """その場で1ターン待つ。待機はいつでもでき、ターンを消費するので True を返す。"""
@@ -260,25 +260,26 @@ class Game:
     # --- インベントリのアイテム (Outcome を返す) ---
     def use(self, item):
         name = item.name
-        message, acted = use_item(self.player, item)
-        self.log(message)
-        if acted:
+        used = use_item(self.player, item)
+        self.log(used.message)
+        if used.acted:
             self.record("use", item=name, kind=item.kind)
-        return Outcome(acted, message, acted)
+        # 使うことには失敗がないので、ターンを消費したらうまくいったことになる
+        return Outcome(acted=used.acted, message=used.message, went_well=used.acted)
 
     def drop(self, item):
         p = self.player
         if not self.can_place_item(p.x, p.y):
             message = "You can't drop it here."
             self.log(message)
-            return Outcome(False, message, False)
+            return Outcome(acted=False, message=message, went_well=False)
         remove_item(p, item)
         item.x, item.y = p.x, p.y
         self.floor_items.append(item)
         message = f"You drop the {item.name}."
         self.log(message)
         self.record("drop", item=item.name)
-        return Outcome(True, message, True)
+        return Outcome(acted=True, message=message, went_well=True)
 
     def combine(self, first, second, discard=None):
         """合成する。discard は、特性が枠からあふれるときに捨てる特性。
@@ -287,15 +288,16 @@ class Game:
         """
         key = crafting.recipe_key(first, second)
         names = (first.name, second.name)
-        message, acted, went_well, result = crafting.combine(self.player, first, second, discard)
-        self.log(message)
-        if acted:
-            self.record("combine", first=names[0], second=names[1], went_well=went_well,
-                        message=message, **self.gear_fields())
-        new_recipe = acted and key in crafting.RECIPES and key not in self.known_recipes
+        combined = crafting.combine(self.player, first, second, discard)
+        self.log(combined.message)
+        if combined.acted:
+            self.record("combine", first=names[0], second=names[1], went_well=combined.went_well,
+                        message=combined.message, **self.gear_fields())
+        new_recipe = combined.acted and key in crafting.RECIPES and key not in self.known_recipes
         if new_recipe:
             self.known_recipes.add(key)
-        return Outcome(acted, message, went_well, result, new_recipe)
+        return Outcome(acted=combined.acted, message=combined.message, went_well=combined.went_well,
+                       item=combined.item, new_recipe=new_recipe)
 
     def traits_over_limit(self, first, second):
         """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)。"""
