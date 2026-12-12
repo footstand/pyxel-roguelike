@@ -38,12 +38,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import crafting
 import items
+from entities import MIN_DAMAGE_DIVISOR
 from rules import LAST_FLOOR
 from game import Game
 
 # 捨てる特性を選ぶときの優先度 (前ほど残す)
 TRAIT_RANK = ["drain", "regen", "keen", "sharp", "fury", "spikes", "dodge", "feast"]
-HEAL_AT = 0.4  # HP がこの割合以下になったら回復アイテムを使う
+# 回復は、隣の敵からこの回数の攻撃 (一番大きいダメージで数える) を受けたら倒れうるときだけ使う。
+# 人は敵の1発の重さを知っていて、HP 1〜2割までは回復せずに戦い続けるため
+DANGER_HITS = 2
+# 最深階ではボスを倒せば終わりで回復アイテムを残す意味がないので、HP がこの割合以下なら使う
+LAST_FLOOR_HEAL_AT = 0.5
+# 追っている敵がこの距離なら、隣に来るまで待って先に殴る (人は敵に先に殴らせないように待つ)
+WAIT_DISTANCE = 2
+WAIT_LIMIT = 2  # 1体の敵を待つのはこのターン数まで (壁で寄ってこない敵を待ち続けないように)
 MID_FLOORS = range(4, 10)  # 中盤として HP の減り方を記録する階
 MAX_ACTIONS = 30000  # 1回のプレイで行動を選ぶ回数の上限 (動けなくなったとき用)
 # 素材で特性の段階を上げるのは、成功率がこれ以上のときだけ (人も、特性を失いやすい賭けはしないため)
@@ -54,6 +62,11 @@ SETTINGS = {}  # play_one が使う設定 (init_worker が入れる)
 
 def distance(a, b):
     return abs(a.x - b.x) + abs(a.y - b.y)
+
+
+def max_hit(enemy, player):
+    """enemy の1回の攻撃で受けうる一番大きいダメージ (entities.attack と同じ計算で、乱数の +1 を含む)。"""
+    return max(enemy.atk - player.defense, enemy.atk // MIN_DAMAGE_DIVISOR) + 1
 
 
 def gear_score(item):
@@ -74,6 +87,7 @@ class Bot:
         self.style = style
         self.dropped = []  # 自分で捨てたアイテム (拾いに行かない)
         self.target = None  # 追いかけている敵 (見えなくなっても倒すまで追う)
+        self.waited = 0  # 追っている敵が隣に来るのを待ったターン数
         # 集計用
         self.heals_used = 0
         self.arrival = None  # 最深階で初めて歩く前の能力値 (dict)
@@ -109,14 +123,31 @@ class Bot:
 
     # --- インベントリ ---
     def drink_potion(self):
-        """HP が最大 HP の HEAL_AT 以下なら、回復量の一番小さい回復アイテムを使う。"""
+        """回復アイテムを使うときなら使う (人の使い方に合わせる)。
+
+        最深階より前: 隣の敵の攻撃 DANGER_HITS 回で倒れうるときだけ、回復量の一番大きいものを使う。
+        最深階: 減った HP を無駄なく埋められるもの (回復量が減った分以下) があれば使い、
+        なければ HP が LAST_FLOOR_HEAL_AT 以下のときに一番大きいものを使う。
+        """
         player = self.player
-        if player.hp > player.max_hp * HEAL_AT:
-            return False
         heals = [i for i in player.inventory.items if i.kind == items.HEAL]
         if not heals:
             return False
-        if not self.game.use(min(heals, key=lambda i: i.value)).acted:
+        if self.game.floor == LAST_FLOOR:
+            missing = player.max_hp - player.hp
+            fitting = [i for i in heals if i.value <= missing]
+            if fitting:
+                item = max(fitting, key=lambda i: i.value)
+            elif player.hp <= player.max_hp * LAST_FLOOR_HEAL_AT:
+                item = max(heals, key=lambda i: i.value)
+            else:
+                return False
+        else:
+            danger = DANGER_HITS * sum(max_hit(e, player) for e in self.adjacent_enemies())
+            if player.hp > danger:
+                return False
+            item = max(heals, key=lambda i: i.value)
+        if not self.game.use(item).acted:
             return False
         self.heals_used += 1
         return True
@@ -128,6 +159,9 @@ class Bot:
                 or self.update_gear("armor", items.ARMOR)
                 or self.use_materials()
                 or self.combine_two("slime_gel")  # Potion になる
+                # 人と同じく、回復アイテムはそろったらすぐまとめて、大きい回復にしておく
+                or self.combine_two("potion")  # Hi-Potion になる
+                or self.combine_two("hi_potion")  # Elixir になる
                 or self.make_room())
 
     def eat_herb(self):
@@ -181,11 +215,9 @@ class Bot:
         return crafting.stack_chance(trait, level + 1) >= RAISE_MIN_CHANCE
 
     def make_room(self):
-        """バッグがいっぱいなら、Potion をまとめるか素材を1つ捨てる。"""
+        """バッグがいっぱいなら、素材を1つ捨てる。"""
         if not self.player.inventory.is_full:
             return False
-        if self.combine_two("potion"):  # Hi-Potion になり、1枠空く
-            return True
         for material in [i for i in self.player.inventory.items if i.kind == items.MATERIAL]:
             if self.game.drop(material).acted:
                 self.dropped.append(material)
@@ -213,6 +245,8 @@ class Bot:
         here = (self.player.x, self.player.y)
         goals = self.choose_goals()
         if goals:
+            if self.wait_for_target():
+                return self.game.wait()
             return self.step_toward(goals)
         stairs = self.game.dungeon.stairs
         if stairs is None:
@@ -221,6 +255,20 @@ class Bot:
             self.game.try_descend()
             return False  # 新しい階に移るので、敵のターンは来ない
         return self.step_toward({stairs})
+
+    def wait_for_target(self):
+        """追っている敵が WAIT_DISTANCE にいれば、隣に来るのを待つ (待つなら True)。
+
+        こちらから隣へ歩くと敵に先に殴られるが、待てば敵は寄ってくるだけで、先にこちらが殴れる。
+        """
+        enemy = self.target
+        if enemy not in self.game.enemies or distance(enemy, self.player) != WAIT_DISTANCE:
+            self.waited = 0
+            return False
+        if self.waited >= WAIT_LIMIT:
+            return False
+        self.waited += 1
+        return True
 
     def step_toward(self, goals):
         """goals のどれかへ1歩進む。たどり着けなければその場で待つ。"""
@@ -233,19 +281,20 @@ class Bot:
     def choose_goals(self):
         """行き先のマスの集合。次の順に見て、最初に見つかった種類のマスを行き先にする。
 
-        explore: 追う敵 → (最深階なら) ボス → アイテム → まだ見ていない所
+        explore: 追う敵 → アイテム → まだ見ていない所 → (最深階なら) ボス
+            (人と同じく、最深階も歩き回ってアイテムと経験値を集めてからボスへ向かう。
+            ボスは、向こうから来たときと、ほかにすることがなくなったときに戦う)
         rush: (最深階なら) ボス → アイテム
         どれもなければ空 (walk が階段へ向かう)。
         """
         game = self.game
+        bosses = {(e.x, e.y) for e in game.enemies if e.is_boss}
         if self.style == "explore":
             enemy = self.chase_target()
             if enemy:
                 return {(enemy.x, enemy.y)}
-        if game.floor == LAST_FLOOR:
-            bosses = {(e.x, e.y) for e in game.enemies if e.is_boss}
-            if bosses:
-                return bosses
+        elif bosses:
+            return bosses
         if not self.player.inventory.is_full:
             # 自分で捨てたアイテムには向かわない。足元のアイテム (バッグがいっぱいで拾えなかったもの) は、
             # もういる所なので行き先にならない
@@ -254,7 +303,7 @@ class Bot:
             if loot:
                 return loot
         if self.style == "explore":
-            return self.unexplored()
+            return self.unexplored() or bosses
         return set()
 
     def chase_target(self):
@@ -267,7 +316,8 @@ class Bot:
         # 階を移ると敵のリストが入れ替わるので、前の階の敵はここで外れる
         if self.target in game.enemies:
             return self.target
-        visible = [e for e in game.enemies if (e.x, e.y) in game.visible]
+        # ボスは、隣に来たとき (adjacent_enemies で戦う) か、することがなくなったとき (choose_goals) に戦う
+        visible = [e for e in game.enemies if (e.x, e.y) in game.visible and not e.is_boss]
         self.target = min(visible, key=lambda e: distance(e, self.player), default=None)
         return self.target
 
