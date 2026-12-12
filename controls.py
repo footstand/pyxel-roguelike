@@ -133,7 +133,7 @@ def handle_inventory_input(game, ui):
     outcome, combining = handle_inventory_keys(game, ui)
     if outcome is None:  # カーソルを動かしただけなど、アイテムに何もしなかった
         return
-    show_inventory_result(game, ui, outcome, combining)
+    report_inventory_outcome(game, ui, outcome, combining)
     if not outcome.acted:
         return
     turn = game.end_player_turn()
@@ -141,9 +141,11 @@ def handle_inventory_input(game, ui):
         ui.close_inventory()
 
 
-def show_inventory_result(game, ui, outcome, combining):
-    """ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
-    下の欄にも出す。初めて作ったレシピなら、図鑑の案内も出す。
+def report_inventory_outcome(game, ui, outcome, combining):
+    """アイテムに何かした結果を知らせる。
+
+    ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
+    下の欄にも出す。初めて作ったレシピなら、図鑑の案内をログと下の欄に出す。
     """
     messages = [outcome.message]
     if outcome.new_recipe:

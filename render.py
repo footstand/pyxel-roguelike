@@ -33,6 +33,7 @@ from items import MAX_TRAITS, is_equipped, item_name, merged_trait_level, trait_
 NOTICE_LINES = 4  # インベントリの下の欄に出せるメッセージの行数
 DETAIL_TOP = 88  # インベントリの下の欄の区切り線の、窓の下端からの距離
 KEY_HINT_BOTTOM = 20  # 窓のいちばん下のキーの案内の、窓の下端からの距離
+KEY_HINT_GAP = 6  # キーの案内の上に引く区切り線と、案内の文字との間
 
 
 def draw(game, ui, writer):
@@ -134,8 +135,11 @@ def draw_window(writer, title):
     return x, y, w, h
 
 
-def draw_key_hint(writer, x, y, h, text):
-    """ウィンドウのいちばん下に、キーの案内を描く。"""
+def draw_key_hint(writer, x, y, h, text, w=None):
+    """ウィンドウのいちばん下に、キーの案内を描く。w を渡すと、案内の上に区切り線も引く。"""
+    if w is not None:
+        line_y = y + h - KEY_HINT_BOTTOM - KEY_HINT_GAP
+        pyxel.line(x + 4, line_y, x + w - 5, line_y, DIVIDER)
     writer.draw(x + 10, y + h - KEY_HINT_BOTTOM, text, TEXT_DIM)
 
 
@@ -284,8 +288,7 @@ def draw_book(game, writer):
             writer.draw(x + 166, row_y, result, TEXT_DIM if is_known else TEXT_HIDDEN)
             row_y += LINE_H
         row_y += 4
-    pyxel.line(x + 4, y + h - 26, x + w - 5, y + h - 26, DIVIDER)
-    draw_key_hint(writer, x, y, h, "B/ESC:close")
+    draw_key_hint(writer, x, y, h, "B/ESC:close", w=w)
 
 
 def draw_help(writer):
@@ -299,8 +302,7 @@ def draw_help(writer):
             writer.draw(x + 106, row_y, action, TEXT_DIM)
             row_y += LINE_H
         row_y += 4
-    pyxel.line(x + 4, y + h - 26, x + w - 5, y + h - 26, DIVIDER)
-    draw_key_hint(writer, x, y, h, "H/ESC:close")
+    draw_key_hint(writer, x, y, h, "H/ESC:close", w=w)
 
 
 def draw_dialog(writer, border, title, title_color, hint, hint_color):
