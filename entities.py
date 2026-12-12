@@ -11,6 +11,8 @@ PLAYER_ID = "player"  # プレイヤーの id (敵の id と同じ表で、記�
 
 # DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/3) のダメージは受ける
 MIN_DAMAGE_DIVISOR = 3
+# ボスだけは下限が高い (1/2)。防具を鍛えきっても、最後の戦いで攻撃が軽くなりすぎないようにする
+BOSS_MIN_DAMAGE_DIVISOR = 2
 
 # 装備の特性の強さ。段階のある特性は (段階1, 段階2, 段階3) の順
 # (画面に出す説明文は、descriptions.py がこの値から作る)
@@ -250,6 +252,12 @@ def spawn_boss(x, y):
     return Enemy(x, y, BOSS_TYPE, hp=BOSS_TYPE.hp, atk=BOSS_TYPE.atk, exp=BOSS_TYPE.exp, is_boss=True)
 
 
+def min_damage(attacker):
+    """attacker の攻撃が、相手の DEF がどれだけ高くても与えるダメージ (乱数の前)。"""
+    boss = isinstance(attacker, Enemy) and attacker.is_boss
+    return attacker.atk // (BOSS_MIN_DAMAGE_DIVISOR if boss else MIN_DAMAGE_DIVISOR)
+
+
 def attack(attacker, defender):
     """攻撃を1回行い、ログ用のメッセージのリストを返す。
 
@@ -262,7 +270,7 @@ def attack(attacker, defender):
     if dodge and random.random() < trait_strength(DODGE_CHANCE, dodge):
         return [f"You dodge the {attacker.name}'s attack."]
     defense = 0 if attacker.has_trait("sharp") else defender.defense
-    base = max(attacker.atk - defense, attacker.atk // MIN_DAMAGE_DIVISOR)
+    base = max(attacker.atk - defense, min_damage(attacker))
     damage = max(1, base + random.randint(-1, 1))
     keen = attacker.trait_level("keen")
     critical = keen > 0 and random.random() < trait_strength(CRITICAL_CHANCE, keen)
