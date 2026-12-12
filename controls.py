@@ -89,15 +89,9 @@ def update(game, ui):
         ui.confirm_quit = True
         return
     if ui.inventory_open:
-        acted, keep_open = handle_inventory_input(game, ui)
-    else:
-        acted, keep_open = handle_player_input(game, ui), False
-    if acted:
-        turn = game.end_player_turn()
-        # 合成の後は結果が見えるよう開いたままにする。ただし敵が来ていたら、マップを見せるため閉じる
-        in_danger = turn.damage_taken > 0 or game.enemy_in_sight() or game.game_over or game.victory
-        if ui.inventory_open and (not keep_open or in_danger):
-            ui.close_inventory()
+        handle_inventory_input(game, ui)  # ターンを進めるところまで、この中で済ませる
+    elif handle_player_input(game, ui):
+        game.end_player_turn()
 
 
 def handle_quit_input(game, ui):
@@ -135,26 +129,41 @@ def move(game, dx, dy):
 
 
 def handle_inventory_input(game, ui):
-    """インベントリ画面の入力。(ターンを消費したか, 開いたままにしたいか) を返す。
-
-    合成でターンを消費したら、結果が見えるよう開いたままにしたい (閉じるかは update がターンの後に決める)。
-    それ以外でターンを消費したら閉じる。
-    ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
-    下の欄にも出す。
-    """
+    """インベントリ画面の入力。アイテムに何かしたら、結果を出し、ターンを進め、窓を閉じるか決める。"""
     outcome, combining = handle_inventory_keys(game, ui)
     if outcome is None:  # カーソルを動かしただけなど、アイテムに何もしなかった
-        return False, False
-    acted = outcome.acted
+        return
+    show_inventory_result(game, ui, outcome, combining)
+    if not outcome.acted:
+        return
+    turn = game.end_player_turn()
+    if not keep_inventory_open(game, turn, combining):
+        ui.close_inventory()
+
+
+def show_inventory_result(game, ui, outcome, combining):
+    """ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
+    下の欄にも出す。初めて作ったレシピなら、図鑑の案内も出す。
+    """
     messages = [outcome.message]
     if outcome.new_recipe:
         game.log(NEW_RECIPE_HINT)
         messages.append(NEW_RECIPE_HINT)
-    if combining or not acted:
+    if combining or not outcome.acted:
         ui.show_notice(messages, outcome.went_well)
-    if acted and not combining:
-        ui.close_inventory()
-    return acted, acted and combining
+
+
+def keep_inventory_open(game, turn, combining):
+    """ターンの後もインベントリを開いたままにするか。
+
+    合成の後だけ、結果が見えるよう開いたままにする。
+    ただし敵が来ていたら (攻撃を受けた・視界に入った・ゲームが終わった)、マップを見せるため閉じる。
+    使う・捨てるの後は閉じる。
+    """
+    if not combining:
+        return False
+    in_danger = turn.damage_taken > 0 or game.enemy_in_sight() or game.game_over or game.victory
+    return not in_danger
 
 
 def handle_inventory_keys(game, ui):
