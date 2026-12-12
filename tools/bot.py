@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import crafting
 import items
-from entities import MIN_DAMAGE_DIVISOR
+from entities import min_damage
 from rules import LAST_FLOOR
 from game import Game
 
@@ -66,7 +66,7 @@ def distance(a, b):
 
 def max_hit(enemy, player):
     """enemy の1回の攻撃で受けうる一番大きいダメージ (entities.attack と同じ計算で、乱数の +1 を含む)。"""
-    return max(enemy.atk - player.defense, enemy.atk // MIN_DAMAGE_DIVISOR) + 1
+    return max(enemy.atk - player.defense, min_damage(enemy)) + 1
 
 
 def gear_score(item):
