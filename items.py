@@ -1,5 +1,6 @@
 """アイテム・インベントリ。"""
 import random
+from collections import namedtuple
 from typing import NamedTuple
 
 # アイテムの種類
@@ -263,31 +264,36 @@ def is_equipped(player, item):
     return player.weapon is item or player.armor is item
 
 
+# アイテムを使った結果
+# message: ログ用メッセージ / acted: ターンを消費したか
+Used = namedtuple("Used", "message acted")
+
+
 def use_item(player, item):
-    """アイテムを使う/装備する。(ログ用メッセージ, ターンを消費したか) を返す。"""
+    """アイテムを使う/装備する。Used を返す。"""
     if item.kind == MATERIAL:
-        return f"Combine the {item.name} with equipment to use it.", False
+        return Used(f"Combine the {item.name} with equipment to use it.", acted=False)
     if item.kind == HEAL:
         if player.hp >= player.max_hp:
-            return "Your HP is already full.", False
+            return Used("Your HP is already full.", acted=False)
         amount = min(item.value, player.max_hp - player.hp)
         player.hp += amount
         player.inventory.remove(item)
-        return f"You drink the {item.name}. +{amount} HP", True
+        return Used(f"You drink the {item.name}. +{amount} HP", acted=True)
     if item.kind == ATK_UP:
         player.base_atk += item.value
         player.inventory.remove(item)
-        return f"You eat the {item.name}. ATK +{item.value}", True
+        return Used(f"You eat the {item.name}. ATK +{item.value}", acted=True)
     if item.kind == DEF_UP:
         player.base_defense += item.value
         player.inventory.remove(item)
-        return f"You eat the {item.name}. DEF +{item.value}", True
+        return Used(f"You eat the {item.name}. DEF +{item.value}", acted=True)
     if item.kind == MAX_HP_UP:
         player.max_hp += item.value
         player.hp += item.value
         player.inventory.remove(item)
-        return f"You eat the {item.name}. Max HP +{item.value}", True
-    return _toggle_equip(player, item), True
+        return Used(f"You eat the {item.name}. Max HP +{item.value}", acted=True)
+    return Used(_toggle_equip(player, item), acted=True)
 
 
 def _toggle_equip(player, item):
