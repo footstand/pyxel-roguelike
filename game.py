@@ -204,7 +204,7 @@ class Game:
         self.floor_items.append(item)
         self.log(f"The {enemy.name} drops a {item.name}.")
 
-    # --- プレイヤーの行動 (ターンを消費したら True を返す) ---
+    # --- プレイヤーの行動 (ターンを消費したかは戻り値で伝える。戻り値の形はメソッドごとに docstring に書く) ---
     def try_move(self, dx, dy):
         """隣のマスへ移動する。敵がいれば攻撃する。MoveResult を返す。"""
         p = self.player
