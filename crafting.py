@@ -117,9 +117,9 @@ def combine(player, first, second, discard=None):
             remove_item(player, herb)
             return _done(f"You forge the {equipment.name}! (+{herb.value})", equipment)
 
-    for equipment, material in ((first, second), (second, first)):
-        if equipment.is_equipment and material.kind == MATERIAL:
-            return _apply_material(player, equipment, material, discard)
+    gear_and_material = _gear_and_material(first, second)
+    if gear_and_material:
+        return _apply_material(player, *gear_and_material, discard)
 
     result_id = RECIPES.get(recipe_key(first, second))
     if result_id is None:
@@ -142,15 +142,34 @@ def _is_equipment_pair(first, second):
     return first.is_equipment and first.kind == second.kind
 
 
-def _apply_material(player, equipment, material, discard):
+def _gear_and_material(first, second):
+    """装備と素材の組み合わせなら (装備, 素材) を、ちがえば None を返す (選んだ順は問わない)。"""
+    for equipment, material in ((first, second), (second, first)):
+        if equipment.is_equipment and material.kind == MATERIAL:
+            return equipment, material
+    return None
+
+
+def _material_trait(equipment, material):
+    """素材を装備に使ったときに付く特性と、使えない理由: (特性, 理由) を返す。使えるなら理由は None。
+
+    装備にもうその特性があれば、段階上げとして使える (最高の段階かどうかは _raise_trait で調べる)。
+    合成 (combine) と、合成の前の特性の数の確認 (traits_over_limit) の両方がこの判定を使う。
+    """
     trait = MATERIAL_TRAITS[material.id]
     if TRAITS[trait].kind != equipment.kind:
-        return _refused(f"The {material.name} only works on {equipment_label(TRAITS[trait].kind)}.")
+        return trait, f"The {material.name} only works on {equipment_label(TRAITS[trait].kind)}."
+    if trait not in equipment.traits and not _can_add(equipment.traits, trait):
+        return trait, f"The {equipment.name} already has {trait_name(healing_trait(equipment))} (1 healing trait max)."
+    return trait, None
+
+
+def _apply_material(player, equipment, material, discard):
+    trait, refusal = _material_trait(equipment, material)
+    if refusal:
+        return _refused(refusal)
     if trait in equipment.traits:
         return _raise_trait(player, equipment, material, trait)
-    if not _can_add(equipment.traits, trait):
-        return _refused(
-            f"The {equipment.name} already has {trait_name(healing_trait(equipment))} (1 healing trait max).")
     if discard == trait:
         return _refused(f"You keep the {equipment.name} as it is.")
     traits = equipment.traits + [trait]
@@ -187,13 +206,14 @@ def raise_preview(first, second):
 
     合成する前に、成功率を画面に出すために使う。
     """
-    for equipment, material in ((first, second), (second, first)):
-        if equipment is material or not equipment.is_equipment or material.kind != MATERIAL:
-            continue
-        trait = MATERIAL_TRAITS[material.id]
-        level = equipment.trait_level(trait)
-        if level and level < max_trait_level(trait):
-            return trait, level, stack_chance(trait, level + 1)
+    gear_and_material = _gear_and_material(first, second)
+    if gear_and_material is None:
+        return None
+    equipment, material = gear_and_material
+    trait = MATERIAL_TRAITS[material.id]
+    level = equipment.trait_level(trait)
+    if level and level < max_trait_level(trait):
+        return trait, level, stack_chance(trait, level + 1)
     return None
 
 
@@ -221,23 +241,25 @@ def traits_over_limit(first, second):
     """
     if first is second:
         return None
+    gear_and_material = _gear_and_material(first, second)
     if _is_equipment_pair(first, second):
         traits = merged_traits(first, second)
+    elif gear_and_material:
+        traits = _traits_with_material(*gear_and_material)
     else:
-        traits = _traits_with_material(first, second) or _traits_with_material(second, first)
+        return None
     if traits is None:
         return None
     return traits if len(traits) > MAX_TRAITS else None
 
 
 def _traits_with_material(equipment, material):
-    """装備に素材の特性を付けたときの特性のリスト。付けられない組み合わせなら None。"""
-    if not equipment.is_equipment or material.kind != MATERIAL:
-        return None
-    trait = MATERIAL_TRAITS[material.id]
-    if TRAITS[trait].kind != equipment.kind or trait in equipment.traits:
-        return None
-    if not _can_add(equipment.traits, trait):
+    """装備に素材の特性を新しく付けたときの特性のリスト。
+
+    使えない組み合わせのときと、段階上げになる (もうその特性がある) ときは None を返す。
+    """
+    trait, refusal = _material_trait(equipment, material)
+    if refusal or trait in equipment.traits:
         return None
     return equipment.traits + [trait]
 
