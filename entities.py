@@ -209,19 +209,22 @@ ENEMY_TYPES = [
               drop="slime_gel"),
     EnemyType("bat", "Bat", hp=5, atk=4, defense=0, exp=3, sight=6, first_floor=1, last_floor=6,
               drop="bat_wing"),
-    EnemyType("goblin", "Goblin", hp=12, atk=5, defense=1, exp=5, sight=6, first_floor=2, last_floor=8,
+    EnemyType("goblin", "Goblin", hp=12, atk=5, defense=1, exp=5, sight=6, first_floor=2, last_floor=6,
               drop="goblin_fang"),
-    EnemyType("orc", "Orc", hp=20, atk=7, defense=2, exp=10, sight=7, first_floor=4, last_floor=10,
+    EnemyType("orc", "Orc", hp=20, atk=7, defense=2, exp=10, sight=7, first_floor=4, last_floor=8,
               drop="orc_tusk"),
     EnemyType("troll", "Troll", hp=36, atk=9, defense=3, exp=16, sight=7, first_floor=6, last_floor=10,
               drop="troll_blood"),
     EnemyType("wraith", "Wraith", hp=26, atk=11, defense=1, exp=20, sight=9, first_floor=8, last_floor=10,
               drop="wraith_dust"),
+    # 打たれ弱いが一撃が重い。後半の DEF でも攻撃が通り、出会い頭が怖い敵
+    EnemyType("minotaur", "Minotaur", hp=30, atk=20, defense=2, exp=18, sight=7, first_floor=8, last_floor=10,
+              drop=None),
 ]
 DROP_CHANCE = 0.1
 
 # 最深階にいるボス (素材は落とさない)
-BOSS_TYPE = EnemyType("dragon", "Dragon", hp=300, atk=28, defense=4, exp=0, sight=10,
+BOSS_TYPE = EnemyType("dragon", "Dragon", hp=340, atk=32, defense=4, exp=0, sight=10,
                       first_floor=LAST_FLOOR, last_floor=LAST_FLOOR, drop=None)
 
 
