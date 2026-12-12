@@ -2,10 +2,12 @@
 import random
 from typing import NamedTuple
 
-from items import ITEM_TYPES, MATERIAL, TRAITS, Inventory, Item, check_master_data
+from items import ITEM_TYPES, MATERIAL, TRAITS, Inventory, Item, check_master_data, trait_name
 from rules import LAST_FLOOR
 
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+
+PLAYER_ID = "player"  # プレイヤーの id (敵の id と同じ表で、記号と色を引く)
 
 # DEF がどれだけ高くても、攻撃側の ATK のこの割合 (1/3) のダメージは受ける
 MIN_DAMAGE_DIVISOR = 3
@@ -74,7 +76,7 @@ class Entity:
 
 class Player(Entity):
     def __init__(self, x=0, y=0):
-        super().__init__(x, y, "player", "You", hp=30, atk=5, defense=1)
+        super().__init__(x, y, PLAYER_ID, "You", hp=30, atk=5, defense=1)
         self.exp = 0
         self.level = 1
         self.next_exp = exp_for_level(2)  # 次のレベルに必要な経験値の合計
@@ -134,7 +136,7 @@ class Player(Entity):
             self.regen_turns = 0
             self.heal(REGEN_HEAL)
         if self.armor and self.armor.wear_trait("regen"):
-            return f"The Regen on your {self.armor.name} wears off."
+            return f"The {trait_name('regen')} on your {self.armor.name} wears off."
         return None
 
 
@@ -270,13 +272,13 @@ def attack(attacker, defender):
     if spikes:
         spike = max(1, damage * SPIKES_PERCENT[spikes - 1] // 100)
         attacker.take_damage(spike)
-        messages.append(f"Spikes hit the {attacker.name} for {spike}.")
+        messages.append(f"{trait_name('spikes')} hit the {attacker.name} for {spike}.")
     return messages
 
 
 def _master_data_problems():
     problems = []
-    ids = [t.id for t in (*ENEMY_TYPES, BOSS_TYPE)] + ["player"]
+    ids = [t.id for t in (*ENEMY_TYPES, BOSS_TYPE)] + [PLAYER_ID]
     for enemy_id in {i for i in ids if ids.count(i) > 1}:
         problems.append(f"duplicate id {enemy_id!r} among the player and enemies")
     for t in (*ENEMY_TYPES, BOSS_TYPE):

@@ -2,12 +2,12 @@
 
 アイテムや敵を足したら、ここにも記号と色を足す (足りなければ読み込むときに止まる)。
 """
-from entities import BOSS_TYPE, ENEMY_TYPES
+from entities import BOSS_TYPE, ENEMY_TYPES, PLAYER_ID
 from items import ITEM_TYPES, check_master_data
 
 # プレイヤーと敵: id -> (記号, 色)
 ENTITY_GLYPHS = {
-    "player": ("@", 10),
+    PLAYER_ID: ("@", 10),
     "slime": ("s", 11),
     "bat": ("b", 13),
     "goblin": ("g", 9),
@@ -58,7 +58,7 @@ def item_glyph(item):
 
 def _master_data_problems():
     problems = []
-    entity_ids = {"player", BOSS_TYPE.id} | {t.id for t in ENEMY_TYPES}
+    entity_ids = {PLAYER_ID, BOSS_TYPE.id} | {t.id for t in ENEMY_TYPES}
     if set(ENTITY_GLYPHS) != entity_ids:
         problems.append(f"ENTITY_GLYPHS must match the player and enemies: {sorted(set(ENTITY_GLYPHS) ^ entity_ids)}")
     if set(ITEM_GLYPHS) != set(ITEM_TYPES):
