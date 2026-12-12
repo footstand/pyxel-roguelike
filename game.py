@@ -2,7 +2,7 @@
 import random
 
 import crafting
-from config import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, LOG_LINES, MAP_H, MAP_W
+from rules import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, MAP_H, MAP_W, MESSAGE_HISTORY
 from dungeon import Dungeon
 from entities import (
     DROP_CHANCE,
@@ -83,12 +83,12 @@ class Game:
         return (x, y) != self.dungeon.stairs and self.item_at(x, y) is None
 
     def log(self, text):
-        """メッセージを追加する。表示は最新 LOG_LINES 行なので、それより古いものは捨てる。
+        """メッセージを追加する。最新 MESSAGE_HISTORY 個より古いものは捨てる。
 
-        画面幅での折り返しは描画側で行う (1つのメッセージは1行以上になるので、LOG_LINES 個あれば足りる)。
+        画面幅での折り返しは描画側で行う (1つのメッセージは1行以上になるので、表示する行数以上の個数を覚えていれば足りる)。
         """
         self.messages.append(text)
-        self.messages = self.messages[-LOG_LINES:]
+        self.messages = self.messages[-MESSAGE_HISTORY:]
         self.log_count += 1
 
     def record(self, event, **fields):

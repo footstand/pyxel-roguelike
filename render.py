@@ -1,7 +1,7 @@
 """画面の描画 (マップ・UI・各種ウィンドウ)。"""
 import pyxel
 
-from config import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
+from layout import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
 from crafting import RECIPES, basic_rules, raise_preview
 from dungeon import STAIRS, WALL

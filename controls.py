@@ -1,7 +1,7 @@
 """キー入力の受け付けと、操作の一覧。"""
 import pyxel
 
-from config import LOG_LINES
+from layout import LOG_LINES
 
 MOVE_KEYS = {
     pyxel.KEY_UP: (0, -1),

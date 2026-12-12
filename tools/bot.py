@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import crafting
 import items
-from config import LAST_FLOOR
+from rules import LAST_FLOOR
 from game import Game
 
 # 捨てる特性を選ぶときの優先度 (前ほど残す)

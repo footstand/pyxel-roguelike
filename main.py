@@ -6,7 +6,7 @@ import pyxel
 import controls
 import playlog
 import render
-from config import SCREEN_H, SCREEN_W
+from layout import SCREEN_H, SCREEN_W
 from game import Game
 from text import TextRenderer
 from ui import UIState
