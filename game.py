@@ -25,11 +25,16 @@ RECORD_FORMAT = 1
 # acted: ターンを消費したか / message: 出したメッセージ
 # went_well: うまくいったか (できなかったときや、特性の段階上げに失敗したときは False)
 # item: 合成の結果のアイテム (crafting.combine を参照。合成以外と、合成できなかったときは None)
-Outcome = namedtuple("Outcome", "acted message went_well item", defaults=(None,))
+# new_recipe: 合成で、初めてそのレシピのアイテムを作ったか
+Outcome = namedtuple("Outcome", "acted message went_well item new_recipe", defaults=(None, False))
 
 # 移動か攻撃をした結果
 # acted: ターンを消費したか / reached_stairs: 移動して階段の上に来たか
 MoveResult = namedtuple("MoveResult", "acted reached_stairs")
+
+# プレイヤーの行動の後、敵が行動した結果
+# damage_taken: 敵の攻撃で受けたダメージの合計 (Regen や Feast で回復した分は引かない)
+TurnResult = namedtuple("TurnResult", "damage_taken")
 
 
 def gear_record(item):
@@ -134,34 +139,39 @@ class Game:
 
     # --- ターン ---
     def end_player_turn(self):
-        """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する。"""
+        """ターン制: プレイヤーが1回行動したら敵も1回ずつ行動する。TurnResult を返す。"""
         self.turn += 1
-        self.enemy_turn()
+        damage_taken = self.enemy_turn()
         self.update_fov()
         if not self.game_over:
             message = self.player.regenerate()
             if message:
                 self.log(message)
+        return TurnResult(damage_taken)
 
     def enemy_turn(self):
+        """敵が1回ずつ行動する。敵の攻撃で受けたダメージの合計を返す。"""
         p = self.player
+        damage_taken = 0
         for enemy in list(self.enemies):  # 防具の Spikes で倒れた敵はリストから消える
             adjacent = abs(enemy.x - p.x) + abs(enemy.y - p.y) == 1  # 隣にいる敵は攻撃してくる
             hp = p.hp
             for message in enemy.act(p, self.dungeon, self.enemies):
                 self.log(message)
             if adjacent:  # damage が 0 なら Dodge でかわした
+                damage_taken += hp - p.hp
                 self.record("hit_by", enemy=enemy.name, damage=hp - p.hp)
             # 死亡の判定を先にする (Spikes で敵と相打ちになっても、Feast で生き返ったりクリアになったりしない)
             if not self.player.is_alive:
                 self.game_over = True
                 self.log("You died...")
                 self.record("death", killed_by=enemy.name, **self.gear_fields())
-                return
+                return damage_taken
             if not enemy.is_alive:
                 self.defeat(enemy)
                 if self.victory:
-                    return
+                    return damage_taken
+        return damage_taken
 
     def defeat(self, enemy):
         """倒した敵を取り除き、経験値と特性 Feast の回復を与え、素材を落とす。ボスならクリア。"""
@@ -269,7 +279,7 @@ class Game:
     def combine(self, first, second, discard=None):
         """合成する。discard は、特性が枠からあふれるときに捨てる特性。
 
-        レシピのアイテムを初めて作ったら、図鑑に記録する (known_recipes が増える)。
+        レシピのアイテムを初めて作ったら、図鑑に記録する (Outcome の new_recipe が True になる)。
         """
         key = crafting.recipe_key(first, second)
         names = (first.name, second.name)
@@ -278,9 +288,10 @@ class Game:
         if acted:
             self.record("combine", first=names[0], second=names[1], went_well=went_well,
                         message=message, **self.gear_fields())
-        if acted and key in crafting.RECIPES:
+        new_recipe = acted and key in crafting.RECIPES and key not in self.known_recipes
+        if new_recipe:
             self.known_recipes.add(key)
-        return Outcome(acted, message, went_well, result)
+        return Outcome(acted, message, went_well, result, new_recipe)
 
     def traits_over_limit(self, first, second):
         """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)。"""

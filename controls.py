@@ -93,10 +93,9 @@ def update(game, ui):
     else:
         acted, keep_open = handle_player_input(game, ui), False
     if acted:
-        hp = game.player.hp
-        game.end_player_turn()
+        turn = game.end_player_turn()
         # 合成の後は結果が見えるよう開いたままにする。ただし敵が来ていたら、マップを見せるため閉じる
-        in_danger = game.player.hp < hp or game.enemy_in_sight() or game.game_over or game.victory
+        in_danger = turn.damage_taken > 0 or game.enemy_in_sight() or game.game_over or game.victory
         if ui.inventory_open and (not keep_open or in_danger):
             ui.close_inventory()
 
@@ -143,13 +142,12 @@ def handle_inventory_input(game, ui):
     ログはインベントリに隠れるので、合成の結果と、ターンを消費しなかったときのメッセージ (失敗の理由) は
     下の欄にも出す。
     """
-    recipes = len(game.known_recipes)
     outcome, combining = handle_inventory_keys(game, ui)
     if outcome is None:  # カーソルを動かしただけなど、アイテムに何もしなかった
         return False, False
     acted = outcome.acted
     messages = [outcome.message]
-    if len(game.known_recipes) > recipes:
+    if outcome.new_recipe:
         game.log(NEW_RECIPE_HINT)
         messages.append(NEW_RECIPE_HINT)
     if combining or not acted:
