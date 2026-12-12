@@ -1,5 +1,6 @@
 """ダンジョンの世界の状態と、行動・ターンの進め方 (画面の状態・入力・描画は持たない)。"""
 import random
+from collections import namedtuple
 
 import crafting
 from rules import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, MAP_H, MAP_W, MESSAGE_HISTORY
@@ -20,6 +21,11 @@ from items import make_item, random_item, remove_item, use_item
 # プレイ記録の形式の版 (項目を変えたら上げる)
 RECORD_FORMAT = 1
 
+# インベントリのアイテムを使う・捨てる・合成した結果
+# acted: ターンを消費したか / message: 出したメッセージ
+# went_well: うまくいったか (できなかったときや、特性の段階上げに失敗したときは False)
+Outcome = namedtuple("Outcome", "acted message went_well")
+
 
 def gear_record(item):
     """プレイ記録に書く装備 (名前と特性)。"""
@@ -34,8 +40,6 @@ class Game:
         self.recorder = recorder
         # 作ったことのあるレシピ (crafting.RECIPES のキー)。R でやり直しても忘れない
         self.known_recipes = set()
-        self.log_count = 0  # これまでに出したメッセージの数 (画面側が、行動で増えた分を知るため)
-        self.combine_went_well = False  # 最後の合成がうまくいったか (特性の段階上げの失敗は False)
         self.reset()
 
     # --- 状態管理 ---
@@ -49,8 +53,6 @@ class Game:
         self.record("start", format=RECORD_FORMAT)
         self.new_floor()
         self.log(f"Welcome! Defeat the boss on floor {LAST_FLOOR}.")
-        self.log("Move:Arrows/WASD  Wait:SPACE  Get:G  Items:I  Stairs:ENTER")
-        self.log("Press H to see all commands.")
 
     def new_floor(self):
         is_last = self.floor == LAST_FLOOR
@@ -89,7 +91,6 @@ class Game:
         """
         self.messages.append(text)
         self.messages = self.messages[-MESSAGE_HISTORY:]
-        self.log_count += 1
 
     def record(self, event, **fields):
         """プレイ記録に出来事を1つ書く。その時点のプレイヤーの状態も一緒に書く。"""
@@ -107,6 +108,9 @@ class Game:
 
     def gear_fields(self):
         return {"weapon": gear_record(self.player.weapon), "armor": gear_record(self.player.armor)}
+
+    def on_stairs(self):
+        return (self.player.x, self.player.y) == self.dungeon.stairs
 
     def enemy_in_sight(self):
         return any((enemy.x, enemy.y) in self.visible for enemy in self.enemies)
@@ -146,7 +150,7 @@ class Game:
             # 死亡の判定を先にする (Spikes で敵と相打ちになっても、Feast で生き返ったりクリアになったりしない)
             if not self.player.is_alive:
                 self.game_over = True
-                self.log("You died... Press R to restart, or Q to quit.")
+                self.log("You died...")
                 self.record("death", killed_by=enemy.name, **self.gear_fields())
                 return
             if not enemy.is_alive:
@@ -171,7 +175,7 @@ class Game:
         self.drop_material(enemy)
         if enemy.is_boss:
             self.victory = True
-            self.log("You conquered the dungeon! R: play again, Q: quit.")
+            self.log("You conquered the dungeon!")
             self.record("victory", **self.gear_fields())
 
     def drop_material(self, enemy):
@@ -204,14 +208,12 @@ class Game:
         if self.dungeon.is_walkable(nx, ny):
             p.x, p.y = nx, ny
             self.pick_up()  # 移動したら足元のアイテムを自動で拾う
-            if (nx, ny) == self.dungeon.stairs:
-                self.log("There are stairs here. Press ENTER to go down.")
             return True
         return False  # 壁にぶつかった場合はターンを消費しない
 
     def try_descend(self):
         """階段を降りる。新しいフロアに移るので敵のターンは発生しない。"""
-        if (self.player.x, self.player.y) != self.dungeon.stairs:
+        if not self.on_stairs():
             self.log("There are no stairs here.")
             return
         self.floor += 1
@@ -236,43 +238,44 @@ class Game:
         self.record("pick_up", item=item.name)
         return True
 
-    # --- インベントリのアイテム (ターンを消費したら True を返す) ---
+    # --- インベントリのアイテム (Outcome を返す) ---
     def use(self, item):
         name = item.name
         message, acted = use_item(self.player, item)
         self.log(message)
         if acted:
             self.record("use", item=name, kind=item.kind)
-        return acted
+        return Outcome(acted, message, acted)
 
     def drop(self, item):
         p = self.player
         if not self.can_place_item(p.x, p.y):
-            self.log("You can't drop it here.")
-            return False
+            message = "You can't drop it here."
+            self.log(message)
+            return Outcome(False, message, False)
         remove_item(p, item)
         item.x, item.y = p.x, p.y
         self.floor_items.append(item)
-        self.log(f"You drop the {item.name}.")
+        message = f"You drop the {item.name}."
+        self.log(message)
         self.record("drop", item=item.name)
-        return True
+        return Outcome(True, message, True)
 
     def combine(self, first, second, discard=None):
-        """合成する。ターンを消費したら True を返す。discard は、特性が枠からあふれるときに捨てる特性。
+        """合成する。discard は、特性が枠からあふれるときに捨てる特性。
 
-        レシピのアイテムを初めて作ったら、図鑑に記録する。
+        レシピのアイテムを初めて作ったら、図鑑に記録する (known_recipes が増える)。
         """
         key = crafting.recipe_key(first, second)
         names = (first.name, second.name)
-        message, acted, self.combine_went_well = crafting.combine(self.player, first, second, discard)
+        message, acted, went_well = crafting.combine(self.player, first, second, discard)
         self.log(message)
         if acted:
-            self.record("combine", first=names[0], second=names[1], went_well=self.combine_went_well,
+            self.record("combine", first=names[0], second=names[1], went_well=went_well,
                         message=message, **self.gear_fields())
-        if acted and key in crafting.RECIPES and key not in self.known_recipes:
+        if acted and key in crafting.RECIPES:
             self.known_recipes.add(key)
-            self.log("New recipe! Press B to see your recipe book.")
-        return acted
+        return Outcome(acted, message, went_well)
 
     def traits_over_limit(self, first, second):
         """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)。"""

@@ -116,7 +116,7 @@ class Bot:
         heals = [i for i in player.inventory.items if i.kind == items.HEAL]
         if not heals:
             return False
-        if not self.game.use(min(heals, key=lambda i: i.value)):
+        if not self.game.use(min(heals, key=lambda i: i.value)).acted:
             return False
         self.heals_used += 1
         return True
@@ -135,7 +135,7 @@ class Bot:
         herbs = (items.ATK_UP, items.DEF_UP, items.MAX_HP_UP)
         for item in self.player.inventory.items:
             if item.kind in herbs:
-                return self.game.use(item)
+                return self.game.use(item).acted
         return False
 
     def update_gear(self, slot, kind):
@@ -145,15 +145,15 @@ class Bot:
             return False
         best = gear[0]
         if getattr(self.player, slot) is not best:
-            return self.game.use(best)
+            return self.game.use(best).acted
         return len(gear) >= 2 and self.merge_gear(best, gear[1])
 
     def merge_gear(self, a, b):
         """同じ部位の装備2つを合成する。特性が枠からあふれるときは TRAIT_RANK で一番後ろの特性を捨てる。"""
         over = self.game.traits_over_limit(a, b)
         if over:
-            return self.game.combine(a, b, discard=max(over, key=TRAIT_RANK.index))
-        return self.game.combine(a, b)
+            return self.game.combine(a, b, discard=max(over, key=TRAIT_RANK.index)).acted
+        return self.game.combine(a, b).acted
 
     def use_materials(self):
         """身に着けている装備に、付けられる素材を1つ合成する。"""
@@ -169,7 +169,7 @@ class Bot:
                 worth_it = self.worth_raising(gear, trait)
             else:
                 worth_it = len(gear.traits) < items.MAX_TRAITS
-            if worth_it and self.game.combine(gear, material):
+            if worth_it and self.game.combine(gear, material).acted:
                 return True
         return False
 
@@ -187,7 +187,7 @@ class Bot:
         if self.combine_two("Potion"):  # Hi-Potion になり、1枠空く
             return True
         for material in [i for i in self.player.inventory.items if i.kind == items.MATERIAL]:
-            if self.game.drop(material):
+            if self.game.drop(material).acted:
                 self.dropped.append(material)
                 return True
         return False
@@ -195,7 +195,7 @@ class Bot:
     def combine_two(self, name):
         """name のアイテムが2つあれば、その2つを合成する (できる物は crafting.RECIPES を参照)。"""
         pair = [i for i in self.player.inventory.items if i.base_name == name][:2]
-        return len(pair) == 2 and self.game.combine(*pair)
+        return len(pair) == 2 and self.game.combine(*pair).acted
 
     # --- 戦闘 ---
     def adjacent_enemies(self):
