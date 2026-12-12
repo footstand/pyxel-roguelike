@@ -129,12 +129,10 @@ def handle_player_input(game, ui):
 
 def move(game, dx, dy):
     """移動か攻撃をする。ターンを消費したら True を返す。階段に乗ったら、降りるキーを知らせる。"""
-    p = game.player
-    before = (p.x, p.y)
-    acted = game.try_move(dx, dy)
-    if (p.x, p.y) != before and game.on_stairs():
+    result = game.try_move(dx, dy)
+    if result.reached_stairs:
         game.log(STAIRS_HINT)
-    return acted
+    return result.acted
 
 
 def handle_inventory_input(game, ui):

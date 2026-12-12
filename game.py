@@ -27,6 +27,10 @@ RECORD_FORMAT = 1
 # item: 合成の結果のアイテム (crafting.combine を参照。合成以外と、合成できなかったときは None)
 Outcome = namedtuple("Outcome", "acted message went_well item", defaults=(None,))
 
+# 移動か攻撃をした結果
+# acted: ターンを消費したか / reached_stairs: 移動して階段の上に来たか
+MoveResult = namedtuple("MoveResult", "acted reached_stairs")
+
 
 def gear_record(item):
     """プレイ記録に書く装備 (名前と特性)。"""
@@ -192,6 +196,7 @@ class Game:
 
     # --- プレイヤーの行動 (ターンを消費したら True を返す) ---
     def try_move(self, dx, dy):
+        """隣のマスへ移動する。敵がいれば攻撃する。MoveResult を返す。"""
         p = self.player
         nx, ny = p.x + dx, p.y + dy
         target = self.enemy_at(nx, ny)
@@ -203,13 +208,13 @@ class Game:
             if not target.is_alive:
                 self.defeat(target)
                 if self.victory:
-                    return False  # クリアしたので敵のターンは発生しない
-            return True
+                    return MoveResult(False, False)  # クリアしたので敵のターンは発生しない
+            return MoveResult(True, False)
         if self.dungeon.is_walkable(nx, ny):
             p.x, p.y = nx, ny
             self.pick_up()  # 移動したら足元のアイテムを自動で拾う
-            return True
-        return False  # 壁にぶつかった場合はターンを消費しない
+            return MoveResult(True, self.on_stairs())
+        return MoveResult(False, False)  # 壁にぶつかった場合はターンを消費しない
 
     def try_descend(self):
         """階段を降りる。新しいフロアに移るので敵のターンは発生しない。"""

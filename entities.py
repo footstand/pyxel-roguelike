@@ -11,14 +11,15 @@ DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]
 MIN_DAMAGE_DIVISOR = 3
 
 # 装備の特性の強さ。段階のある特性は (段階1, 段階2, 段階3) の順
-# (説明文は descriptions.py の TRAIT_DESCRIPTIONS にあるので、変えたら合わせて直す)
+# (画面に出す説明文は、descriptions.py がこの値から作る)
 CRITICAL_CHANCE = (1 / 5, 1 / 4, 1 / 3)  # Keen
 DODGE_CHANCE = (1 / 6, 1 / 5, 1 / 4)  # Dodge
 FURY_ATK = (3, 5, 7)  # Fury
 DRAIN_DIVISOR = (5, 4, 3)  # Drain: 与えたダメージのこの割合 (1/5 など) だけ回復する
 DRAIN_MAX = (2, 3, 4)  # Drain: 1回の攻撃で回復する量の上限
 SPIKES_PERCENT = (50, 75, 100)  # Spikes: 受けたダメージのこの割合 (%) を返す
-REGEN_INTERVAL = (6, 5, 4)  # Regen: このターン数ごとに 1 回復
+REGEN_INTERVAL = (6, 5, 4)  # Regen: このターン数ごとに REGEN_HEAL 回復
+REGEN_HEAL = 1
 FEAST_HEAL = 3  # Feast
 
 # レベルアップで上がる能力値
@@ -131,7 +132,7 @@ class Player(Entity):
         self.regen_turns += 1
         if self.regen_turns >= REGEN_INTERVAL[regen - 1]:
             self.regen_turns = 0
-            self.heal(1)
+            self.heal(REGEN_HEAL)
         if self.armor and self.armor.wear_trait("regen"):
             return f"The Regen on your {self.armor.name} wears off."
         return None

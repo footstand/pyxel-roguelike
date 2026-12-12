@@ -1,12 +1,24 @@
 """画面に出す説明文: アイテムと特性の説明、レシピ図鑑の基本のルール (ゲームのルールには関わらない)。"""
-from crafting import UPGRADE_HERBS
+from fractions import Fraction
+
+from crafting import herb_upgrades
+from entities import (
+    CRITICAL_CHANCE,
+    DODGE_CHANCE,
+    DRAIN_DIVISOR,
+    DRAIN_MAX,
+    FEAST_HEAL,
+    FURY_ATK,
+    REGEN_HEAL,
+    REGEN_INTERVAL,
+    SPIKES_PERCENT,
+)
 from items import (
     ARMOR,
     ATK_UP,
     DEF_UP,
     FULL_HEAL,
     HEAL,
-    ITEM_TYPES,
     MATERIAL,
     MATERIAL_TRAITS,
     MAX_HP_UP,
@@ -17,49 +29,40 @@ from items import (
     trait_name,
 )
 
-# 特性の段階ごとの説明: 特性の id -> (段階1, 段階2, ...)。数は items.TRAITS の最高の段階に合わせる。
-# 段階ごとの強さは entities.py の定数にあるので、変えたら合わせて直す
+# 特性の説明: 特性の id -> 段階 (1 から) を受け取って説明文を返す関数。
+# 数値は entities.py の特性の強さから取るので、強さを変えれば説明も変わる
 TRAIT_DESCRIPTIONS = {
-    "drain": (
-        "Heals 1/5 of damage dealt (max 2).",
-        "Heals 1/4 of damage dealt (max 3).",
-        "Heals 1/3 of damage dealt (max 4).",
-    ),
-    "keen": (
-        "1 in 5 hits deal double damage.",
-        "1 in 4 hits deal double damage.",
-        "1 in 3 hits deal double damage.",
-    ),
-    "sharp": ("Your hits ignore enemy DEF.",),
-    "fury": (
-        "ATK +3 while HP is half or less.",
-        "ATK +5 while HP is half or less.",
-        "ATK +7 while HP is half or less.",
-    ),
-    "spikes": (
-        "Attackers take 1/2 the damage.",
-        "Attackers take 3/4 the damage.",
-        "Attackers take the full damage.",
-    ),
-    "regen": (
-        "Heals 1 HP every 6 turns.",
-        "Heals 1 HP every 5 turns.",
-        "Heals 1 HP every 4 turns.",
-    ),
-    "dodge": (
-        "1 in 6 enemy attacks miss.",
-        "1 in 5 enemy attacks miss.",
-        "1 in 4 enemy attacks miss.",
-    ),
-    "feast": ("Heals 3 HP per enemy defeated.",),
+    "drain": lambda i: f"Heals 1/{DRAIN_DIVISOR[i]} of damage dealt (max {DRAIN_MAX[i]}).",
+    "keen": lambda i: f"{one_in(CRITICAL_CHANCE[i])} hits deal double damage.",
+    "sharp": lambda i: "Your hits ignore enemy DEF.",
+    "fury": lambda i: f"ATK +{FURY_ATK[i]} while HP is half or less.",
+    "spikes": lambda i: f"Attackers take {share_of_damage(SPIKES_PERCENT[i])}.",
+    "regen": lambda i: f"Heals {REGEN_HEAL} HP every {REGEN_INTERVAL[i]} turns.",
+    "dodge": lambda i: f"{one_in(DODGE_CHANCE[i])} enemy attacks miss.",
+    "feast": lambda i: f"Heals {FEAST_HEAL} HP per enemy defeated.",
 }
+
+
+def one_in(chance):
+    """確率を "1 in 5" のように書く (1/N の形でなければ "30%" のように)。"""
+    n = round(1 / chance)
+    return f"1 in {n}" if abs(chance - 1 / n) < 1e-9 else f"{round(chance * 100)}%"
+
+
+def share_of_damage(percent):
+    """受けたダメージの割合 (%) を "1/2 the damage" "the full damage" のように書く。"""
+    if percent >= 100:
+        return "the full damage"
+    fraction = Fraction(percent, 100)
+    return f"{fraction.numerator}/{fraction.denominator} the damage"
+
 
 # 図鑑で使う部位の名前と、強化で上がる能力
 GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
 
 
 def trait_description(trait, level):
-    return TRAIT_DESCRIPTIONS[trait][level - 1]
+    return TRAIT_DESCRIPTIONS[trait](level - 1)
 
 
 def describe_item(item):
@@ -82,14 +85,12 @@ def describe_item(item):
 def basic_rules():
     """図鑑に最初から載せる、レシピ以外の合成のルール: (組み合わせ, 結果) のリスト。
 
-    crafting.combine の 1〜3 のルールを、UPGRADE_HERBS と ITEM_TYPES から作る。
+    crafting.combine の 1〜3 のルールを書く。どの草でどれだけ強化できるかは crafting.herb_upgrades から取る。
     """
     rules = [(f"{gear} + {gear}", "Upgrade + traits") for gear, _ in GEAR_NAMES.values()]
-    for kind, herb_kind in UPGRADE_HERBS.items():
+    for kind, herb in herb_upgrades():
         gear, stat = GEAR_NAMES[kind]
-        for herb in ITEM_TYPES.values():
-            if herb.kind == herb_kind:
-                rules.append((f"{gear} + {herb.name}", f"{stat} +{herb.value}"))
+        rules.append((f"{gear} + {herb.name}", f"{stat} +{herb.value}"))
     rules.append(("Gear + Material", "Adds or raises trait"))  # 素材ごとに決まった特性
     return rules
 
@@ -98,9 +99,6 @@ def _master_data_problems():
     problems = []
     if set(TRAIT_DESCRIPTIONS) != set(TRAITS):
         problems.append(f"TRAIT_DESCRIPTIONS must match the traits: {sorted(set(TRAIT_DESCRIPTIONS) ^ set(TRAITS))}")
-    for trait, descriptions in TRAIT_DESCRIPTIONS.items():
-        if trait in TRAITS and len(descriptions) != TRAITS[trait].max_level:
-            problems.append(f"trait {trait!r} has {len(descriptions)} descriptions for {TRAITS[trait].max_level} levels")
     return problems
 
 

@@ -34,6 +34,16 @@ RECIPES = {
 # 装備を強化できる草: 装備の種類 -> 草の種類
 UPGRADE_HERBS = {WEAPON: ATK_UP, ARMOR: DEF_UP}
 
+
+def upgrades(equipment_kind, item_kind):
+    """その種類のアイテムで、その種類の装備を強化できるか (combine の 2)。"""
+    return UPGRADE_HERBS.get(equipment_kind) == item_kind
+
+
+def herb_upgrades():
+    """草で装備を強化する組み合わせ: (装備の種類, 草の ItemType) のリスト。"""
+    return [(kind, t) for kind in UPGRADE_HERBS for t in ITEM_TYPES.values() if upgrades(kind, t.kind)]
+
 # 素材で同じ特性を重ねて段階を上げるときの成功率: 上げた後の段階 -> 確率
 # 失敗すると、素材はなくなり、その特性も装備から消える。回復系は効きすぎないよう低くする
 STACK_CHANCE = {2: 0.7, 3: 0.5}
@@ -85,7 +95,7 @@ def combine(player, first, second, discard=None):
         return message, True, True, first
 
     for equipment, herb in ((first, second), (second, first)):
-        if equipment.is_equipment and UPGRADE_HERBS[equipment.kind] == herb.kind:
+        if equipment.is_equipment and upgrades(equipment.kind, herb.kind):
             _upgrade(equipment, herb.value)
             remove_item(player, herb)
             return f"You forge the {equipment.name}! (+{herb.value})", True, True, equipment

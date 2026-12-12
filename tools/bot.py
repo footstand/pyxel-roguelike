@@ -205,7 +205,7 @@ class Bot:
         """enemies (隣の敵) のうち、HP が一番少ないものを攻撃する。"""
         enemy = min(enemies, key=lambda e: e.hp)
         # 倒してクリアしたときは False (敵のターンは来ない)
-        return self.game.try_move(enemy.x - self.player.x, enemy.y - self.player.y)
+        return self.game.try_move(enemy.x - self.player.x, enemy.y - self.player.y).acted
 
     # --- 移動 ---
     def walk(self):
@@ -228,7 +228,7 @@ class Bot:
         if step is None:
             self.target = None  # 追う敵にたどり着けなければあきらめる (次のターンは別の目標へ)
             return self.wait()
-        return self.game.try_move(*step)  # 壁にぶつかったときは False (ターンを使わない)
+        return self.game.try_move(*step).acted  # 壁にぶつかったときは False (ターンを使わない)
 
     def wait(self):
         """その場で1ターン待つ。"""
