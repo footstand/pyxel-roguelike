@@ -42,7 +42,7 @@ from rules import LAST_FLOOR
 from game import Game
 
 # 捨てる特性を選ぶときの優先度 (前ほど残す)
-TRAIT_RANK = ["Drain", "Regen", "Keen", "Sharp", "Fury", "Spikes", "Dodge", "Feast"]
+TRAIT_RANK = ["drain", "regen", "keen", "sharp", "fury", "spikes", "dodge", "feast"]
 HEAL_AT = 0.4  # HP がこの割合以下になったら回復アイテムを使う
 MID_FLOORS = range(4, 10)  # 中盤として HP の減り方を記録する階
 MAX_ACTIONS = 30000  # 1回のプレイで行動を選ぶ回数の上限 (動けなくなったとき用)
@@ -127,7 +127,7 @@ class Bot:
                 or self.update_gear("weapon", items.WEAPON)
                 or self.update_gear("armor", items.ARMOR)
                 or self.use_materials()
-                or self.combine_two("Slime Gel")  # Potion になる
+                or self.combine_two("slime_gel")  # Potion になる
                 or self.make_room())
 
     def eat_herb(self):
@@ -160,8 +160,8 @@ class Bot:
         player = self.player
         inv = player.inventory.items
         for material in [i for i in inv if i.kind == items.MATERIAL]:
-            trait = items.MATERIAL_TRAITS[material.base_name]
-            gear_kind, _descriptions = items.TRAITS[trait]
+            trait = items.MATERIAL_TRAITS[material.id]
+            gear_kind = items.TRAITS[trait].kind
             gear = player.weapon if gear_kind == items.WEAPON else player.armor
             if not gear:
                 continue
@@ -184,7 +184,7 @@ class Bot:
         """バッグがいっぱいなら、Potion をまとめるか素材を1つ捨てる。"""
         if not self.player.inventory.is_full:
             return False
-        if self.combine_two("Potion"):  # Hi-Potion になり、1枠空く
+        if self.combine_two("potion"):  # Hi-Potion になり、1枠空く
             return True
         for material in [i for i in self.player.inventory.items if i.kind == items.MATERIAL]:
             if self.game.drop(material).acted:
@@ -192,9 +192,9 @@ class Bot:
                 return True
         return False
 
-    def combine_two(self, name):
-        """name のアイテムが2つあれば、その2つを合成する (できる物は crafting.RECIPES を参照)。"""
-        pair = [i for i in self.player.inventory.items if i.base_name == name][:2]
+    def combine_two(self, item_id):
+        """item_id のアイテムが2つあれば、その2つを合成する (できる物は crafting.RECIPES を参照)。"""
+        pair = [i for i in self.player.inventory.items if i.id == item_id][:2]
         return len(pair) == 2 and self.game.combine(*pair).acted
 
     # --- 戦闘 ---

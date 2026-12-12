@@ -6,8 +6,8 @@ import crafting
 from rules import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, MAP_H, MAP_W, MESSAGE_HISTORY
 from dungeon import Dungeon
 from entities import (
+    BOSS_TYPE,
     DROP_CHANCE,
-    ENEMY_DROPS,
     FEAST_HEAL,
     Player,
     attack,
@@ -24,7 +24,8 @@ RECORD_FORMAT = 1
 # インベントリのアイテムを使う・捨てる・合成した結果
 # acted: ターンを消費したか / message: 出したメッセージ
 # went_well: うまくいったか (できなかったときや、特性の段階上げに失敗したときは False)
-Outcome = namedtuple("Outcome", "acted message went_well")
+# item: 合成の結果のアイテム (crafting.combine を参照。合成以外と、合成できなかったときは None)
+Outcome = namedtuple("Outcome", "acted message went_well item", defaults=(None,))
 
 
 def gear_record(item):
@@ -168,7 +169,7 @@ class Game:
         for level in p.gain_exp(enemy.exp):
             self.log(f"Level up! You are now level {level}.")
             self.record("level_up")
-        if p.has_trait("Feast"):
+        if p.has_trait("feast"):
             healed = p.heal(FEAST_HEAL)
             if healed:
                 self.log(f"You feel refreshed. +{healed} HP")
@@ -180,12 +181,11 @@ class Game:
 
     def drop_material(self, enemy):
         """倒れた敵がいたマスに、確率で素材を落とす (アイテムが置けないマスなら落とさない)。"""
-        name = ENEMY_DROPS.get(enemy.name)
-        if name is None or random.random() >= DROP_CHANCE:
+        if enemy.drop is None or random.random() >= DROP_CHANCE:
             return
         if not self.can_place_item(enemy.x, enemy.y):
             return
-        item = make_item(name)
+        item = make_item(enemy.drop)
         item.x, item.y = enemy.x, enemy.y
         self.floor_items.append(item)
         self.log(f"The {enemy.name} drops a {item.name}.")
@@ -220,7 +220,7 @@ class Game:
         self.new_floor()
         self.log(f"You go down to floor {self.floor}.")
         if self.floor == LAST_FLOOR:
-            self.log("You feel a terrible presence... The Dragon awaits!")
+            self.log(f"You feel a terrible presence... The {BOSS_TYPE.name} awaits!")
 
     def pick_up(self, report_nothing=False):
         """足元のアイテムを拾う。拾えたら True を返す。"""
@@ -268,14 +268,14 @@ class Game:
         """
         key = crafting.recipe_key(first, second)
         names = (first.name, second.name)
-        message, acted, went_well = crafting.combine(self.player, first, second, discard)
+        message, acted, went_well, result = crafting.combine(self.player, first, second, discard)
         self.log(message)
         if acted:
             self.record("combine", first=names[0], second=names[1], went_well=went_well,
                         message=message, **self.gear_fields())
         if acted and key in crafting.RECIPES:
             self.known_recipes.add(key)
-        return Outcome(acted, message, went_well)
+        return Outcome(acted, message, went_well, result)
 
     def traits_over_limit(self, first, second):
         """合成で特性が枠からあふれるなら、合わせた特性のリストを返す (あふれなければ None)。"""

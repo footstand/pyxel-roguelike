@@ -211,15 +211,9 @@ def select_for_combine(game, ui, item):
 def combine(game, ui, first, second, discard=None):
     """合成し、合成できたら結果のアイテムにカーソルを合わせる。game.Outcome を返す。"""
     items = game.player.inventory.items
-    before = list(items)
     outcome = game.combine(first, second, discard)
-    if outcome.acted:
-        # レシピなら新しくできたアイテム、それ以外は残った方の装備
-        made = [item for item in items if item not in before]
-        kept = [item for item in (first, second) if item in items]
-        result = (made + kept or [None])[0]
-        if result is not None:
-            ui.cursor = items.index(result)
+    if outcome.item in items:
+        ui.cursor = items.index(outcome.item)
     return outcome
 
 

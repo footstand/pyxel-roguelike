@@ -3,10 +3,12 @@ import pyxel
 
 from layout import LINE_H, LOG_LINES, SCREEN_H, SCREEN_W, TILE, UI_Y
 from controls import HELP_SECTIONS
-from crafting import RECIPES, basic_rules, raise_preview
+from crafting import RECIPES, raise_preview
+from descriptions import basic_rules, describe_item, trait_description
 from dungeon import STAIRS, WALL
 from entities import exp_for_level
-from items import MAX_TRAITS, TRAITS, is_equipped, trait_label
+from glyphs import entity_glyph, item_glyph
+from items import MAX_TRAITS, is_equipped, item_name, merged_trait_level, trait_label, trait_name
 
 
 NOTICE_LINES = 4  # インベントリの下の欄に出せるメッセージの行数
@@ -55,25 +57,13 @@ def draw_map(game, writer):
 def draw_items(game, writer):
     for item in game.floor_items:
         if (item.x, item.y) in game.visible:
-            writer.glyph(item.x, item.y, item.char, item.color, clear=True)
-
-
-# ボスは残りHPが減ると色が変わる (残りの割合がこれ以下なら, 色)。弱っていくのが見て分かるように
-BOSS_HP_COLORS = ((0.25, 8), (0.5, 9))
-
-
-def entity_color(entity):
-    if getattr(entity, "is_boss", False):
-        for ratio, color in BOSS_HP_COLORS:
-            if entity.hp <= entity.max_hp * ratio:
-                return color
-    return entity.color
+            writer.glyph(item.x, item.y, *item_glyph(item), clear=True)
 
 
 def draw_entities(game, writer):
     for entity in game.enemies + [game.player]:
         if (entity.x, entity.y) in game.visible:
-            writer.glyph(entity.x, entity.y, entity.char, entity_color(entity), clear=True)
+            writer.glyph(entity.x, entity.y, *entity_glyph(entity), clear=True)
 
 
 def draw_status(game, writer):
@@ -131,7 +121,7 @@ def draw_inventory(game, ui, writer):
         if i == ui.cursor:
             pyxel.rect(x + 3, row_y - 1, w - 6, LINE_H, 1)
             writer.draw(x + 10, row_y, ">", 10)
-        writer.draw(x + 24, row_y, item.char, item.color)
+        writer.draw(x + 24, row_y, *item_glyph(item))
         label = item.name + (" (E)" if is_equipped(game.player, item) else "")
         is_first = item is ui.combine_first
         writer.draw(x + 38, row_y, label, 10 if is_first else 7)
@@ -145,8 +135,8 @@ def draw_inventory(game, ui, writer):
     if ui.trait_choice:  # 捨てる特性を選んでいる間は、その特性の説明を出す
         first, second, traits = ui.trait_choice
         trait = traits[ui.trait_cursor]
-        level = choice_level(first, second, trait)
-        writer.draw(x + 10, y + h - 82, f"{trait_label(trait, level)}: {TRAITS[trait][1][level - 1]}", 6)
+        level = merged_trait_level(trait, first, second)
+        writer.draw(x + 10, y + h - 82, f"{trait_label(trait, level)}: {trait_description(trait, level)}", 6)
         draw_trait_choice(ui, writer)
         return
     if ui.notice:  # 合成の結果や失敗の理由 (ログはこの窓に隠れるので、ここに出す)
@@ -157,7 +147,7 @@ def draw_inventory(game, ui, writer):
     elif ui.combine_first:
         writer.draw(x + 10, y + h - 82, f"Combine {ui.combine_first.name} with?", 10)
     elif inventory.items:
-        writer.draw(x + 10, y + h - 82, inventory.items[ui.cursor].describe(), 6)
+        writer.draw(x + 10, y + h - 82, describe_item(inventory.items[ui.cursor]), 6)
     # 特性の段階を上げる合成なら、選ぶ前に成功率を出す (特性の説明のかわりに)
     preview = None
     if ui.combine_first and inventory.items and not ui.notice:
@@ -167,11 +157,11 @@ def draw_inventory(game, ui, writer):
         text = f"{trait_label(trait, level)} -> {trait_label(trait, level + 1)}: {round(chance * 100)}%"
         writer.draw(x + 10, y + h - 68, text, 13 if chance >= 1 else 9)
         if chance < 1:
-            writer.draw(x + 10, y + h - 54, f"If it fails, {trait} is lost.", 9)
+            writer.draw(x + 10, y + h - 54, f"If it fails, {trait_name(trait)} is lost.", 9)
     elif inventory.items and not ui.notice:
         item = inventory.items[ui.cursor]
         for i, trait in enumerate(item.traits):
-            text = f"{item.trait_label(trait)}: {item.trait_description(trait)}"
+            text = f"{item.trait_label(trait)}: {trait_description(trait, item.trait_level(trait))}"
             if trait in item.trait_turns:  # ターン数で消える特性は残りも出す
                 text = f"{text[:-1]} ({item.trait_turns[trait]} left)"
             writer.draw(x + 10, y + h - 68 + i * LINE_H, text, 13)
@@ -195,13 +185,8 @@ def draw_trait_choice(ui, writer):
         if i == ui.trait_cursor:
             pyxel.rect(x + 3, row_y - 1, w - 6, LINE_H, 1)
             writer.draw(x + 10, row_y, ">", 10)
-        writer.draw(x + 24, row_y, trait_label(trait, choice_level(first, second, trait)), 7)
+        writer.draw(x + 24, row_y, trait_label(trait, merged_trait_level(trait, first, second)), 7)
     writer.draw(x + 10, y + h - 18, "ENTER:discard  I:cancel", 13)
-
-
-def choice_level(first, second, trait):
-    """捨てる特性を選ぶ画面での、特性の段階 (合成すると高い方が残る。素材の特性は 1)。"""
-    return max(first.trait_level(trait), second.trait_level(trait), 1)
 
 
 def draw_book(game, writer):
@@ -212,7 +197,7 @@ def draw_book(game, writer):
     sections = [
         ("BASICS", [(pair, result, True) for pair, result in basic_rules()]),
         ("RECIPES", [
-            (" + ".join(key), result, True) if key in known else ("??? + ???", "???", False)
+            (" + ".join(item_name(i) for i in key), item_name(result), True) if key in known else ("??? + ???", "???", False)
             for key, result in RECIPES.items()
         ]),
     ]
