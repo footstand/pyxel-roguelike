@@ -151,8 +151,7 @@ def handle_inventory_input(game, ui):
         game.log(NEW_RECIPE_HINT)
         messages.append(NEW_RECIPE_HINT)
     if combining or not acted:
-        # うまくいったら緑、できなかったときや特性の段階上げに失敗したときはオレンジ
-        ui.show_notice(messages, 11 if outcome.went_well else 9)
+        ui.show_notice(messages, outcome.went_well)
     if acted and not combining:
         ui.close_inventory()
     return acted, acted and combining

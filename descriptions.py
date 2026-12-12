@@ -63,8 +63,12 @@ def share_of_damage(percent):
 GEAR_NAMES = {WEAPON: ("Weapon", "ATK"), ARMOR: ("Armor", "DEF")}
 
 
-def trait_description(trait, level):
-    return TRAIT_DESCRIPTIONS[trait](level)
+def trait_description(trait, level, turns_left=None):
+    """特性の説明。ターン数で消える特性は、文末の "." のかわりに残りのターン数 "(42 left)" を付ける。"""
+    text = TRAIT_DESCRIPTIONS[trait](level)
+    if turns_left is None:
+        return text
+    return f"{text.removesuffix('.')} ({turns_left} left)"
 
 
 def describe_item(item):
