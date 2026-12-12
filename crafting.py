@@ -35,6 +35,11 @@ RECIPES = {
 # 装備を強化できる草: 装備の種類 -> 草の種類
 UPGRADE_HERBS = {WEAPON: ATK_UP, ARMOR: DEF_UP}
 
+# 素材で同じ特性を重ねて段階を上げるときの成功率: 上げた後の段階 -> 確率
+# 失敗すると、素材はなくなり、その特性も装備から消える。回復系は効きすぎないよう低くする
+STACK_CHANCE = {2: 0.7, 3: 0.5}
+HEALING_STACK_CHANCE = {2: 0.5, 3: 0.2}
+
 
 def upgrades(equipment_kind, item_kind):
     """その種類のアイテムで、その種類の装備を強化できるか (combine の 2)。"""
@@ -45,10 +50,6 @@ def herb_upgrades():
     """草で装備を強化する組み合わせ: (装備の種類, 草の ItemType) のリスト。"""
     return [(kind, t) for kind in UPGRADE_HERBS for t in ITEM_TYPES.values() if upgrades(kind, t.kind)]
 
-# 素材で同じ特性を重ねて段階を上げるときの成功率: 上げた後の段階 -> 確率
-# 失敗すると、素材はなくなり、その特性も装備から消える。回復系は効きすぎないよう低くする
-STACK_CHANCE = {2: 0.7, 3: 0.5}
-HEALING_STACK_CHANCE = {2: 0.5, 3: 0.2}
 
 # 合成の結果
 # message: ログ用メッセージ / acted: ターンを消費したか / went_well: うまくいったか

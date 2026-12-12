@@ -149,7 +149,7 @@ class Dungeon:
         """
         if start < end:
             return
-        limit = radius * radius + radius  # 円形の範囲 (元の判定と同じ)
+        limit = radius * radius + radius  # 円形の範囲: 距離の2乗がこれ以下のマス (半径 radius + 0.5 の円とほぼ同じ)
         for j in range(row, radius + 1):
             dx, dy = -j - 1, -j
             blocked = False
