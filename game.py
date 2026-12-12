@@ -3,7 +3,7 @@ import random
 from collections import namedtuple
 
 import crafting
-from rules import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, MAP_H, MAP_W, MESSAGE_HISTORY
+from rules import FOV_RADIUS, ITEMS_PER_FLOOR, LAST_FLOOR, MAP_H, MAP_W
 from dungeon import Dungeon
 from entities import (
     BOSS_TYPE,
@@ -20,6 +20,9 @@ from items import make_item, random_item, remove_item, use_item
 
 # プレイ記録の形式の版 (項目を変えたら上げる)
 RECORD_FORMAT = 1
+
+# 覚えておく直近のメッセージの数 (長く遊んでも増え続けないための上限。画面に出す行数は layout.py で決める)
+MESSAGE_HISTORY = 50
 
 # インベントリのアイテムを使う・捨てる・合成した結果
 # acted: ターンを消費したか / message: 出したメッセージ
@@ -95,10 +98,7 @@ class Game:
         return (x, y) != self.dungeon.stairs and self.item_at(x, y) is None
 
     def log(self, text):
-        """メッセージを追加する。最新 MESSAGE_HISTORY 個より古いものは捨てる。
-
-        画面幅での折り返しは描画側で行う (1つのメッセージは1行以上になるので、表示する行数以上の個数を覚えていれば足りる)。
-        """
+        """メッセージを追加する。最新 MESSAGE_HISTORY 個より古いものは捨てる。"""
         self.messages.append(text)
         self.messages = self.messages[-MESSAGE_HISTORY:]
 

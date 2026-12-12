@@ -93,7 +93,9 @@ def draw_status(game, writer):
     pyxel.rect(x, y + 4, exp_w * (p.exp - prev) // (p.next_exp - prev), 6, 10)
 
     # メッセージは画面幅に収まらなければ単語の区切りで折り返し、最新の LOG_LINES 行を出す
-    lines = [line for message in game.messages for line in writer.wrap(message, SCREEN_W - 8)]
+    # (1つのメッセージは1行以上になるので、折り返すのは最新の LOG_LINES 個で足りる)
+    recent = game.messages[-LOG_LINES:]
+    lines = [line for message in recent for line in writer.wrap(message, SCREEN_W - 8)]
     lines = lines[-LOG_LINES:]
     for i, line in enumerate(lines):
         color = 7 if i == len(lines) - 1 else 13

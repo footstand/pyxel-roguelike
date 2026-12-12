@@ -5,4 +5,3 @@ MAP_H = 19  # マップの高さ (マス)
 ITEMS_PER_FLOOR = (2, 4)  # 1フロアに置くアイテム数の範囲
 LAST_FLOOR = 10  # ボスがいる最深階
 FOV_RADIUS = 3  # プレイヤーの視界の半径 (マス)
-MESSAGE_HISTORY = 3  # 覚えておく直近のメッセージの数
