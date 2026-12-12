@@ -14,6 +14,7 @@ ENTITY_GLYPHS = {
     "orc": ("O", 8),
     "troll": ("T", 3),
     "wraith": ("W", 6),
+    "minotaur": ("M", 15),
     "dragon": ("D", 14),
 }
 
