@@ -2,7 +2,7 @@
 
 [Pyxel](https://github.com/kitao/pyxel) で作ったターン制のローグライクです。ランダムに生成されるダンジョンを、敵と戦いアイテムを集めながら下の階へ進みます。10階にいるボス（Dragon）を倒すとクリアです。
 
-このゲームは、AI コーディングエージェント [Claude Code](https://claude.com/claude-code) の使い方を学ぶために作成したものです。コードの大部分は Claude Code の支援を受けて書きました。
+このゲームは、AI コーディングエージェント [Claude Code](https://claude.com/claude-code) の使い方を学ぶために作成したものです。コードはすべて Claude Code が書いたもので、人の手では書いていません。
 
 - プレイヤーが1回行動すると、敵も1回ずつ行動します（ターン制）
 - 画像ファイルは使わず、すべて `pyxel.rect` と `pyxel.text` で描画します
