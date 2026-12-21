@@ -23,7 +23,7 @@ def reachable_from(dungeon, start):
 
 @given(seed=st.integers(0, 2**32 - 1), has_stairs=st.booleans())
 def test_all_rooms_reachable_from_start(seed, has_stairs):
-    """開始部屋の中心から、すべての部屋の全マスに歩いて行ける。"""
+    """開始部屋の中心から、すべての部屋の全マスと階段に歩いて行ける。"""
     random.seed(seed)
     dungeon = Dungeon(MAP_W, MAP_H, has_stairs=has_stairs)
 
@@ -33,6 +33,9 @@ def test_all_rooms_reachable_from_start(seed, has_stairs):
         for y in range(room.y, room.y + room.h):
             for x in range(room.x, room.x + room.w):
                 assert (x, y) in reachable, f"部屋 {vars(room)} のマス {(x, y)} に行けない"
+
+    if has_stairs:
+        assert dungeon.stairs in reachable, f"階段 {dungeon.stairs} に行けない"
 
 
 # --- 視界 (compute_fov) ---
