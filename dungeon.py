@@ -13,6 +13,14 @@ OCTANTS = [
 ]
 
 
+def in_fov_range(dx, dy, radius):
+    """視点から (dx, dy) だけ離れたマスが、半径 radius の視界の円の中なら True。
+
+    距離の2乗が radius² + radius 以下のマスを円の中とする (半径 radius + 0.5 の円とほぼ同じ)。
+    """
+    return dx * dx + dy * dy <= radius * radius + radius
+
+
 class Room:
     def __init__(self, x, y, w, h):
         self.x = x
@@ -149,7 +157,6 @@ class Dungeon:
         """
         if start < end:
             return
-        limit = radius * radius + radius  # 円形の範囲: 距離の2乗がこれ以下のマス (半径 radius + 0.5 の円とほぼ同じ)
         for j in range(row, radius + 1):
             dx, dy = -j - 1, -j
             blocked = False
@@ -165,7 +172,7 @@ class Dungeon:
                 if end > left_slope:
                     break
                 in_map = self.in_bounds(x, y)
-                if in_map and dx * dx + dy * dy <= limit:
+                if in_map and in_fov_range(dx, dy, radius):
                     visible.add((x, y))
                 wall = not in_map or self.tiles[y][x] == WALL
                 if blocked:

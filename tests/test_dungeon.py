@@ -4,7 +4,7 @@ from collections import deque
 
 from hypothesis import given, strategies as st
 
-from dungeon import FLOOR, Dungeon
+from dungeon import FLOOR, Dungeon, in_fov_range
 from rules import MAP_H, MAP_W
 
 
@@ -40,9 +40,17 @@ def test_all_rooms_reachable_from_start(seed, has_stairs):
 
 # --- 視界 (compute_fov) ---
 
-def in_circle(dx, dy, radius):
-    """compute_fov と同じ「円の中」の判定 (距離の2乗が radius² + radius 以下)。"""
-    return dx * dx + dy * dy <= radius * radius + radius
+@given(radius=st.integers(1, 8), dx=st.integers(-10, 10), dy=st.integers(-10, 10))
+def test_fov_range_reaches_radius_along_axes(radius, dx, dy):
+    """円は真上下左右にちょうど radius マス届き、上下左右・斜めに対称な形をしている。"""
+    for sx, sy in ((radius, 0), (-radius, 0), (0, radius), (0, -radius)):
+        assert in_fov_range(sx, sy, radius)
+    for sx, sy in ((radius + 1, 0), (-radius - 1, 0), (0, radius + 1), (0, -radius - 1)):
+        assert not in_fov_range(sx, sy, radius)
+
+    inside = in_fov_range(dx, dy, radius)
+    for mx, my in ((-dx, dy), (dx, -dy), (dy, dx)):
+        assert in_fov_range(mx, my, radius) == inside
 
 
 def make_fov_case(seed, data):
@@ -67,13 +75,13 @@ def test_fov_stays_inside_circle_and_map(seed, radius, data):
     assert (cx, cy) in visible
     for x, y in visible:
         assert dungeon.in_bounds(x, y)
-        assert in_circle(x - cx, y - cy, radius), f"{(x, y)} は半径 {radius} の外"
+        assert in_fov_range(x - cx, y - cy, radius), f"{(x, y)} は半径 {radius} の外"
     assert visible <= dungeon.explored
 
 
 @given(**fov_args)
 def test_fov_sees_all_eight_neighbors(seed, radius, data):
-    """隣の8マスは、壁でも床でも必ず見える。"""
+    """隣の8マスは、壁でも床でも必ず見える (半径が1以上のとき。半径0では自分のマスだけ)。"""
     dungeon, (cx, cy) = make_fov_case(seed, data)
     visible = dungeon.compute_fov(cx, cy, radius)
 
@@ -110,6 +118,6 @@ def test_fov_on_open_map_is_full_circle(cx, cy, radius):
         (x, y)
         for y in range(MAP_H)
         for x in range(MAP_W)
-        if in_circle(x - cx, y - cy, radius)
+        if in_fov_range(x - cx, y - cy, radius)
     }
     assert visible == expected, f"見えないマス: {sorted(expected - visible)}"
