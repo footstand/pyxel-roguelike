@@ -1,10 +1,12 @@
 """ダンジョン生成の不変条件を、乱数のシードを変えながら確かめる。"""
 import random
+import signal
 from collections import deque
 
-from hypothesis import given, strategies as st
+import pytest
+from hypothesis import assume, given, settings, strategies as st
 
-from dungeon import FLOOR, Dungeon, in_fov_range
+from dungeon import FLOOR, WALL, Dungeon, in_fov_range
 from rules import MAP_H, MAP_W
 
 
@@ -121,3 +123,97 @@ def test_fov_on_open_map_is_full_circle(cx, cy, radius):
         if in_fov_range(x - cx, y - cy, radius)
     }
     assert visible == expected, f"見えないマス: {sorted(expected - visible)}"
+
+
+# --- マップと部屋の大きさを変える ---
+
+class GenerationTimeout(Exception):
+    pass
+
+
+def make_dungeon_within(seconds, *args, **kwargs):
+    """Dungeon を作る。seconds 秒たっても終わらなければ GenerationTimeout を出す。
+
+    部屋が2つ並ばない大きさでは生成が終わらないので、テスト全体が止まらないようにする。
+    """
+    def on_alarm(signum, frame):
+        raise GenerationTimeout(f"{seconds} 秒たっても生成が終わらない: {args} {kwargs}")
+
+    previous = signal.signal(signal.SIGALRM, on_alarm)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return Dungeon(*args, **kwargs)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def fits_two_rooms(width, height, max_rooms, min_size, max_size):
+    """部屋が2つ以上置ける大きさなら True (dungeon.check_sizes とは別に、テスト側で書いた条件)。
+
+    部屋は外周の壁から1マス、ほかの部屋から1マス離して置く。そのため、部屋の数の上限は2以上、
+    幅と高さは部屋の最大サイズ + 2 以上、どちらか一方は最小の部屋2つ分 (2 × min_size + 3) 以上が要る。
+    """
+    return (
+        max_rooms >= 2
+        and 1 <= min_size <= max_size
+        and width >= max_size + 2
+        and height >= max_size + 2
+        and max(width, height) >= 2 * min_size + 3
+    )
+
+
+@st.composite
+def map_and_room_sizes(draw):
+    """部屋が必ず2つ置ける、マップの大きさと部屋の数・大きさの組を返す。"""
+    max_rooms = draw(st.integers(2, 10))
+    min_size = draw(st.integers(1, 6))
+    max_size = draw(st.integers(min_size, 9))
+    width = draw(st.integers(max_size + 2, 60))
+    height = draw(st.integers(max_size + 2, 40))
+    assume(fits_two_rooms(width, height, max_rooms, min_size, max_size))
+    return width, height, max_rooms, min_size, max_size
+
+
+@settings(deadline=None)
+@given(sizes=map_and_room_sizes(), seed=st.integers(0, 2**32 - 1), has_stairs=st.booleans())
+def test_any_valid_size_builds_a_connected_walled_map(sizes, seed, has_stairs):
+    """大きさが足りていれば、生成は終わり、外周はすべて壁で、全部屋と階段に歩いて行ける。"""
+    width, height, max_rooms, min_size, max_size = sizes
+    random.seed(seed)
+    dungeon = make_dungeon_within(
+        2, width, height, max_rooms=max_rooms, min_size=min_size, max_size=max_size,
+        has_stairs=has_stairs,
+    )
+
+    assert len(dungeon.tiles) == height and all(len(row) == width for row in dungeon.tiles)
+    for x in range(width):
+        assert dungeon.tiles[0][x] == WALL and dungeon.tiles[height - 1][x] == WALL
+    for y in range(height):
+        assert dungeon.tiles[y][0] == WALL and dungeon.tiles[y][width - 1] == WALL
+
+    reachable = reachable_from(dungeon, dungeon.rooms[0].center())
+    for room in dungeon.rooms:
+        assert min_size <= room.w <= max_size and min_size <= room.h <= max_size
+        assert room.center() in reachable
+    if has_stairs:
+        assert dungeon.stairs in reachable
+
+
+@given(
+    width=st.integers(1, 20),
+    height=st.integers(1, 20),
+    max_rooms=st.integers(0, 4),
+    min_size=st.integers(0, 9),
+    max_size=st.integers(0, 9),
+    seed=st.integers(0, 2**32 - 1),
+)
+def test_too_small_size_stops_with_a_clear_error(width, height, max_rooms, min_size, max_size, seed):
+    """部屋が2つ置けない大きさでは、生成を始める前に、理由を書いた ValueError で止まる。"""
+    assume(not fits_two_rooms(width, height, max_rooms, min_size, max_size))
+    random.seed(seed)
+
+    with pytest.raises(ValueError, match="max_rooms|min_size|max_size"):
+        make_dungeon_within(
+            2, width, height, max_rooms=max_rooms, min_size=min_size, max_size=max_size
+        )

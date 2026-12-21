@@ -21,6 +21,31 @@ def in_fov_range(dx, dy, radius):
     return dx * dx + dy * dy <= radius * radius + radius
 
 
+def check_sizes(width, height, max_rooms, min_size, max_size):
+    """部屋が2つ以上置ける大きさでなければ、理由を書いた ValueError を出す。
+
+    部屋は外周の壁から1マス、ほかの部屋から1マス離して置くので、次の3つが要る。
+    これを満たさないと、乱数の範囲が空になって落ちるか、部屋が2つできずに生成が終わらない。
+    - 部屋の数の上限が2以上 (開始部屋と階段の部屋を分けるため)
+    - 幅と高さが、部屋の最大サイズ + 2 以上
+    - 幅か高さのどちらかが、最小の部屋2つと壁3マス分 (2 × min_size + 3) 以上
+    """
+    if max_rooms < 2:
+        raise ValueError(f"max_rooms must be 2 or more to separate the start and goal rooms, got {max_rooms}")
+    if not 1 <= min_size <= max_size:
+        raise ValueError(f"room sizes must satisfy 1 <= min_size <= max_size, got min_size={min_size}, max_size={max_size}")
+    if width < max_size + 2 or height < max_size + 2:
+        raise ValueError(
+            f"map {width}x{height} is too small for rooms up to {max_size} tiles: "
+            f"width and height must be at least max_size + 2 = {max_size + 2}"
+        )
+    if max(width, height) < 2 * min_size + 3:
+        raise ValueError(
+            f"map {width}x{height} cannot fit two rooms of {min_size} tiles: "
+            f"width or height must be at least 2 * min_size + 3 = {2 * min_size + 3}"
+        )
+
+
 class Room:
     def __init__(self, x, y, w, h):
         self.x = x
@@ -51,6 +76,7 @@ class Dungeon:
     """部屋と通路でできた1フロア分のマップ。"""
 
     def __init__(self, width, height, max_rooms=8, min_size=3, max_size=7, has_stairs=True):
+        check_sizes(width, height, max_rooms, min_size, max_size)
         self.width = width
         self.height = height
         # 部屋が2つ以上できるまで作り直す (開始部屋と階段部屋を分けるため)
